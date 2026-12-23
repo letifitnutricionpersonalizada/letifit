@@ -2750,8 +2750,8 @@ on conflict (id) do update set username = excluded.username, password = excluded
       if (barEl) {
         barEl.style.width = `${clamped}%`;
         barEl.className = `h-full rounded-full transition-all duration-300 ${status === 'done'
-            ? 'bg-brand-400'
-            : (status === 'error' ? 'bg-rose-500' : 'bg-gradient-to-r from-brand-500 via-brand-400 to-brand-300 animate-pulse')
+          ? 'bg-brand-400'
+          : (status === 'error' ? 'bg-rose-500' : 'bg-gradient-to-r from-brand-500 via-brand-400 to-brand-300 animate-pulse')
           }`;
       }
       if (detailEl) {
