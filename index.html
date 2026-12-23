@@ -302,7 +302,8 @@
     const STORAGE_KEYS = {
       session: 'letifit_session_v3',
       aiConfig: 'letifit_ai_config_v3',
-      sbConfig: 'letifit_sb_config_v3'
+      sbConfig: 'letifit_sb_config_v3',
+      appSettings: 'letifit_app_settings_v3'
     };
 
     const SUPABASE_SETUP_SQL = `-- LetiFit — Tablas en Supabase (Clientes, Dietas y Usuarios)
@@ -390,6 +391,9 @@ on conflict (id) do update set username = excluded.username, password = excluded
         apiKey: '',
         selectedModel: 'gemini-2.5-flash',
         availableModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
+      },
+      appSettings: {
+        showShoppingPrices: true
       }
     };
 
@@ -420,6 +424,16 @@ on conflict (id) do update set username = excluded.username, password = excluded
           }
         }
       } catch (e) { console.warn('No se pudo leer sbConfig:', e); }
+
+      try {
+        const appRaw = localStorage.getItem(STORAGE_KEYS.appSettings);
+        if (appRaw) {
+          const parsed = JSON.parse(appRaw);
+          state.appSettings = {
+            showShoppingPrices: parsed.showShoppingPrices !== undefined ? Boolean(parsed.showShoppingPrices) : true
+          };
+        }
+      } catch (e) { console.warn('No se pudo leer appSettings:', e); }
     }
 
     function saveAiConfigToStorage() {
@@ -432,6 +446,49 @@ on conflict (id) do update set username = excluded.username, password = excluded
       try {
         localStorage.setItem(STORAGE_KEYS.sbConfig, JSON.stringify(state.sbConfig));
       } catch (e) { console.warn('No se pudo guardar sbConfig:', e); }
+    }
+
+    function saveAppSettingsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.appSettings, JSON.stringify(state.appSettings));
+      } catch (e) { console.warn('No se pudo guardar appSettings:', e); }
+    }
+
+    function shouldShowShoppingPrices(diet) {
+      if (isAdminUser()) {
+        return Boolean(state.appSettings?.showShoppingPrices);
+      }
+      if (diet && diet.showShoppingPrices !== undefined) {
+        return Boolean(diet.showShoppingPrices);
+      }
+      return Boolean(state.appSettings?.showShoppingPrices);
+    }
+
+    async function toggleShowShoppingPrices() {
+      if (!isAdminUser()) return;
+      const nextVal = !state.appSettings.showShoppingPrices;
+      state.appSettings.showShoppingPrices = nextVal;
+      saveAppSettingsToStorage();
+
+      // Sincronizar la preferencia dentro de los planes en Supabase para que aplique a todos los clientes
+      state.diets.forEach(d => {
+        d.showShoppingPrices = nextVal;
+      });
+      renderApp();
+
+      try {
+        if (state.diets.length) {
+          await Promise.all(state.diets.map(d => upsertDietToSupabase(d)));
+        }
+        showToast(
+          nextVal
+            ? 'Precios de compras ACTIVADOS en la app y en el PDF'
+            : 'Precios de compras DESACTIVADOS en la app y en el PDF',
+          'success'
+        );
+      } catch (err) {
+        showToast('Preferencia guardada localmente, pero falló sincronizar algunos planes en Supabase', 'error');
+      }
     }
 
     function getSupabaseClient(forceRecreate = false) {
@@ -946,6 +1003,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
         shoppingCompleted: false,
         shoppingConfirmedAt: '',
         shoppingConfirmedBy: '',
+        showShoppingPrices: Boolean(state.appSettings?.showShoppingPrices),
         calendarGenerated: true,
         revisionCount: 1,
         updatedAtLabel: new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }),
@@ -1129,6 +1187,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
         shoppingCompleted: Boolean(d.shoppingCompleted),
         shoppingConfirmedAt: pickFirstText(d.shoppingConfirmedAt),
         shoppingConfirmedBy: pickFirstText(d.shoppingConfirmedBy),
+        showShoppingPrices: d.showShoppingPrices !== undefined ? Boolean(d.showShoppingPrices) : Boolean(state.appSettings?.showShoppingPrices),
         calendarGenerated: d.calendarGenerated !== undefined
           ? Boolean(d.calendarGenerated)
           : (normalizedMeals.length > 0 || normalizedTemplates.length > 0),
@@ -1222,6 +1281,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
       if (!active) return null;
       const prevSnap = JSON.stringify({
         shoppingCompleted: active.shoppingCompleted,
+        showShoppingPrices: active.showShoppingPrices,
         revisionCount: active.revisionCount,
         updatedAtLabel: active.updatedAtLabel,
         calendarGenerated: active.calendarGenerated,
@@ -1244,6 +1304,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
           if (idx >= 0) state.diets[idx] = fresh;
           const nextSnap = JSON.stringify({
             shoppingCompleted: fresh.shoppingCompleted,
+            showShoppingPrices: fresh.showShoppingPrices,
             revisionCount: fresh.revisionCount,
             updatedAtLabel: fresh.updatedAtLabel,
             calendarGenerated: fresh.calendarGenerated,
@@ -1330,6 +1391,17 @@ on conflict (id) do update set username = excluded.username, password = excluded
           state.clients = clients;
           state.diets = diets;
           state.users = users;
+
+          // Si no hay preferencia local guardada en este dispositivo, adoptar la guardada en la nube
+          try {
+            if (!localStorage.getItem(STORAGE_KEYS.appSettings)) {
+              const cloudPref = (dRes.data || []).find(r => r?.data && typeof r.data === 'object' && r.data.showShoppingPrices !== undefined);
+              if (cloudPref) {
+                state.appSettings.showShoppingPrices = Boolean(cloudPref.data.showShoppingPrices);
+                saveAppSettingsToStorage();
+              }
+            }
+          } catch (e) {}
         } else {
           // Aislamiento estricto por rol cliente: solo descarga su propio perfil y sus dietas
           const cid = state.currentUser.client_id;
@@ -1910,15 +1982,17 @@ on conflict (id) do update set username = excluded.username, password = excluded
       const amount = String(form?.querySelector('[name="amount"]')?.value || '').trim();
       const unit = String(form?.querySelector('[name="unit"]')?.value || '').trim();
       const category = String(form?.querySelector('[name="category"]')?.value || '').trim() || 'Mercado';
-      const costRaw = String(form?.querySelector('[name="estCost"]')?.value || '').trim();
-      const estCost = Math.max(0, Number(costRaw.replace(',', '.')) || 0);
+      const costInput = form?.querySelector('[name="estCost"]');
+      const prev = diet.shoppingList[idx];
+      const estCost = costInput
+        ? Math.max(0, Number(String(costInput.value || '').trim().replace(',', '.')) || 0)
+        : Math.max(0, Number(prev.estCost ?? prev.cost ?? prev.precio ?? 0));
 
       if (!name) {
         showToast('Ingresa la denominación del producto', 'error');
         return;
       }
 
-      const prev = diet.shoppingList[idx];
       diet.shoppingList[idx] = {
         ...prev,
         id: prev.id || itemId,
@@ -2428,6 +2502,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
         shoppingCompleted: false,
         shoppingConfirmedAt: '',
         shoppingConfirmedBy: '',
+        showShoppingPrices: Boolean(state.appSettings?.showShoppingPrices),
         calendarGenerated: true,
         revisionCount: 1,
         updatedAtLabel: new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }),
@@ -2740,6 +2815,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       newDiet.shoppingCompleted = true;
       newDiet.shoppingConfirmedAt = existingActive.shoppingConfirmedAt || '';
       newDiet.shoppingConfirmedBy = existingActive.shoppingConfirmedBy || '';
+      newDiet.showShoppingPrices = Boolean(state.appSettings?.showShoppingPrices);
       if (Array.isArray(existingActive.shoppingList) && existingActive.shoppingList.length) {
         newDiet.shoppingList = existingActive.shoppingList;
       }
@@ -2995,6 +3071,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       const scaledShopping = getScaledShoppingItems(diet, client, 'plan');
       const totalWeekly = scaledShopping.reduce((acc, s) => acc + s.weeklyCost, 0);
       const totalPlan = scaledShopping.reduce((acc, s) => acc + s.planCost, 0);
+      const showPrices = shouldShowShoppingPrices(diet);
       const hasCalendar = Boolean(diet.calendarGenerated) && templates.length > 0;
 
       const badgeLegendColors = {
@@ -3120,7 +3197,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
         <div style="page-break-inside:avoid;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <div style="font-size:12px;font-weight:800;color:#09090b;text-transform:uppercase;">Lista de Compras — Semanal vs Plan (${escapeHtml(period.durationLabel)})</div>
-            <div style="font-size:9.5px;font-weight:700;color:#0f766e;">Semanal: S/ ${totalWeekly} • Total Plan: S/ ${totalPlan}</div>
+            ${showPrices ? `<div style="font-size:9.5px;font-weight:700;color:#0f766e;">Semanal: S/ ${totalWeekly} • Total Plan: S/ ${totalPlan}</div>` : ''}
           </div>
           <table style="width:100%;border-collapse:collapse;font-size:9.5px;border:1px solid #cbd5e1;">
             <thead>
@@ -3128,7 +3205,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <th style="padding:5px 6px;">Alimento</th>
                 <th style="padding:5px 6px;">Semanal</th>
                 <th style="padding:5px 6px;">Total ${escapeHtml(period.durationLabel)}</th>
-                <th style="padding:5px 6px;text-align:right;">Est. Plan</th>
+                ${showPrices ? `<th style="padding:5px 6px;text-align:right;">Est. Plan</th>` : ''}
               </tr>
             </thead>
             <tbody>
@@ -3137,7 +3214,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                   <td style="padding:4px 6px;"><strong>${escapeHtml(s.item)}</strong> <span style="color:#64748b;">(${escapeHtml(s.category)})</span></td>
                   <td style="padding:4px 6px;color:#475569;">${escapeHtml(s.weeklyQty)}</td>
                   <td style="padding:4px 6px;font-weight:700;color:#09090b;">${escapeHtml(s.planQty)}</td>
-                  <td style="padding:4px 6px;text-align:right;font-weight:700;color:#0f766e;">S/ ${s.planCost}</td>
+                  ${showPrices ? `<td style="padding:4px 6px;text-align:right;font-weight:700;color:#0f766e;">S/ ${s.planCost}</td>` : ''}
                 </tr>
               `).join('')}
             </tbody>
@@ -3600,6 +3677,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
         const scaledList = getScaledShoppingItems(diet, client, mode);
         const checkedCount = scaledList.filter(s => s.checked).length;
         const totalDisplayed = scaledList.reduce((acc, s) => acc + s.displayCost, 0);
+        const showPrices = shouldShowShoppingPrices(diet);
 
         subContent = `
           <div class="space-y-3">
@@ -3644,10 +3722,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                   <div class="text-[10px] text-zinc-400 mt-0.5">Presupuesto ref: ${escapeHtml(client.presupuesto || 'S/ 150 semanales')} • ${checkedCount}/${scaledList.length} listos</div>
                 </div>
                 <div class="text-right shrink-0">
-                  <div class="text-xs font-extrabold text-brand-400">Est. S/ ${totalDisplayed}</div>
+                  ${showPrices ? `<div class="text-xs font-extrabold text-brand-400">Est. S/ ${totalDisplayed}</div>` : ''}
                   ${!isAdminUser()
                     ? `<button onclick="resetShoppingChecks()" class="text-[10px] text-zinc-400 hover:text-white underline mt-0.5">Reiniciar checks</button>`
-                    : `<button type="button" onclick="startAddShoppingItem()" class="mt-1 px-2.5 py-1 rounded-lg bg-brand-400/15 border border-brand-400/40 text-brand-300 text-[10px] font-extrabold">+ Producto</button>`}
+                    : `<button type="button" onclick="startAddShoppingItem()" class="${showPrices ? 'mt-1' : ''} px-2.5 py-1 rounded-lg bg-brand-400/15 border border-brand-400/40 text-brand-300 text-[10px] font-extrabold">+ Producto</button>`}
                 </div>
               </div>
 
@@ -3701,7 +3779,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                     <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Denominación del producto *</label>
                     <input name="item" required placeholder="Ej: Leche de almendras sin azúcar / Filete de trucha" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
                   </div>
-                  <div class="grid grid-cols-3 gap-2">
+                  <div class="grid ${showPrices ? 'grid-cols-3' : 'grid-cols-2'} gap-2">
                     <div>
                       <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Cant. semanal</label>
                       <input name="amount" type="number" step="0.1" min="0" placeholder="Ej: 1.5" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
@@ -3710,17 +3788,18 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                       <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Unidad ▾</label>
                       <input name="unit" list="dl-shop-units" value="kg" placeholder="kg, lt, g..." class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
                     </div>
+                    ${showPrices ? `
                     <div>
                       <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Est. sem (S/)</label>
                       <input name="estCost" type="number" step="0.5" min="0" value="10" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
-                    </div>
+                    </div>` : ''}
                   </div>
                   <div>
                     <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Categoría ▾</label>
                     <input name="category" list="dl-shop-categories" value="Proteínas Suaves" placeholder="Ej: Proteínas, Bebidas, Verduras..." class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
                   </div>
                   <div class="text-[9.5px] text-zinc-400">
-                    La cantidad y costo semanal se escalarán automáticamente ×${period.billingWeeks} para el Total del Plan (${escapeHtml(period.durationLabel)}).
+                    La cantidad ${showPrices ? 'y costo semanal ' : 'semanal '}se escalará automáticamente ×${period.billingWeeks} para el Total del Plan (${escapeHtml(period.durationLabel)}).
                   </div>
                   <div class="grid grid-cols-2 gap-2">
                     <button type="button" onclick="cancelEditShoppingItem()" class="py-2 rounded-xl bg-dark-800 border border-zinc-700 text-zinc-300 font-bold text-xs">Cancelar</button>
@@ -3743,7 +3822,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                           <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Denominación / Sustituto *</label>
                           <input name="item" required value="${escapeHtml(s.item)}" placeholder="Nombre del alimento o sustituto" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
                         </div>
-                        <div class="grid grid-cols-3 gap-2">
+                        <div class="grid ${showPrices ? 'grid-cols-3' : 'grid-cols-2'} gap-2">
                           <div>
                             <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Cant. semanal</label>
                             <input name="amount" type="number" step="0.1" min="0" value="${escapeHtml(qtyParts.amount)}" placeholder="Ej: 1.5" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
@@ -3752,17 +3831,18 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                             <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Unidad ▾</label>
                             <input name="unit" list="dl-shop-units" value="${escapeHtml(qtyParts.unit)}" placeholder="kg, lt, g..." class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
                           </div>
+                          ${showPrices ? `
                           <div>
                             <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Est. sem (S/)</label>
                             <input name="estCost" type="number" step="0.5" min="0" value="${escapeHtml(s.weeklyCost)}" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
-                          </div>
+                          </div>` : ''}
                         </div>
                         <div>
                           <label class="block text-[9.5px] font-bold uppercase text-zinc-400 mb-1">Categoría ▾</label>
                           <input name="category" list="dl-shop-categories" value="${escapeHtml(s.category)}" class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-xl px-2.5 py-2 text-xs text-white outline-none" />
                         </div>
                         <div class="text-[9.5px] text-zinc-400">
-                          Actual en Plan (${escapeHtml(period.durationLabel)}): <strong class="text-brand-300">${escapeHtml(s.planQty)}</strong> • S/ ${s.planCost}. Se recalculará automáticamente al guardar.
+                          Actual en Plan (${escapeHtml(period.durationLabel)}): <strong class="text-brand-300">${escapeHtml(s.planQty)}</strong>${showPrices ? ` • S/ ${s.planCost}` : ''}. Se recalculará automáticamente al guardar.
                         </div>
                         <div class="grid grid-cols-2 gap-2">
                           <button type="button" onclick="cancelEditShoppingItem()" class="py-2 rounded-xl bg-dark-800 border border-zinc-700 text-zinc-300 font-bold text-xs">Cancelar</button>
@@ -3781,7 +3861,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                           </div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                          <span class="text-xs font-bold text-brand-400">S/ ${escapeHtml(s.displayCost)}</span>
+                          ${showPrices ? `<span class="text-xs font-bold text-brand-400">S/ ${escapeHtml(s.displayCost)}</span>` : ''}
                           <button type="button" onclick="startEditShoppingItem('${escapeHtml(s.id)}')" class="px-2 py-1 rounded-lg bg-dark-800 border border-zinc-700 hover:border-brand-400 text-[10px] font-bold text-zinc-200 transition">
                             Editar
                           </button>
@@ -3797,7 +3877,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                           <div class="text-[10px] text-zinc-400">${escapeHtml(s.category)} • <span class="text-brand-300 font-semibold">${escapeHtml(s.displayQty)}</span></div>
                         </div>
                       </div>
-                      <span class="text-xs font-bold text-brand-400 shrink-0">S/ ${escapeHtml(s.displayCost)}</span>
+                      ${showPrices ? `<span class="text-xs font-bold text-brand-400 shrink-0">S/ ${escapeHtml(s.displayCost)}</span>` : ''}
                     </button>`;
                 }).join('')}
               </div>
@@ -4485,9 +4565,38 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       const models = Array.isArray(state.aiConfig.availableModels) && state.aiConfig.availableModels.length
         ? state.aiConfig.availableModels
         : ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+      const pricesEnabled = Boolean(state.appSettings?.showShoppingPrices);
 
       return `
         <div class="fade-in space-y-4">
+          <!-- Preferencias de la App (Precios en Compras) -->
+          <div class="bg-dark-800 border border-brand-400/30 rounded-2xl p-4 space-y-3">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Preferencias de Lista de Compras</span>
+              <h2 class="font-display font-bold text-sm text-white mt-0.5">Visualización de Precios</h2>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 bg-dark-900 border border-zinc-800 rounded-2xl p-3">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white">Mostrar precios estimados (S/)</div>
+                <p class="text-[10.5px] text-zinc-400 mt-0.5 leading-snug">
+                  ${pricesEnabled
+                    ? 'Visible en la Lista de Compras (Admin y Clientes) y en el PDF corporativo.'
+                    : 'Oculto en la Lista de Compras (Admin y Clientes) y en el PDF corporativo.'}
+                </p>
+              </div>
+              <button type="button" role="switch" aria-checked="${pricesEnabled ? 'true' : 'false'}" onclick="toggleShowShoppingPrices()"
+                class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${pricesEnabled ? 'bg-brand-400 border-brand-300' : 'bg-zinc-800 border-zinc-700'}">
+                <span class="inline-block h-5 w-5 transform rounded-full bg-dark-950 shadow transition ${pricesEnabled ? 'translate-x-6' : 'translate-x-1'}"></span>
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] px-1">
+              <span class="text-zinc-400">Estado actual sincronizado en Supabase:</span>
+              <span class="font-extrabold ${pricesEnabled ? 'text-brand-400' : 'text-zinc-400'}">${pricesEnabled ? 'ACTIVADO' : 'DESACTIVADO'}</span>
+            </div>
+          </div>
+
           <!-- Configuración Google Gemini -->
           <div class="bg-dark-800 border border-brand-400/30 rounded-2xl p-4 space-y-3">
             <div>
