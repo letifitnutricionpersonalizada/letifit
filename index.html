@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LetiFit — Nutrición Clínica &amp; Fitness</title>
+  <title>LetiFit — Nutrición &amp; Fitness Personalizado</title>
 
   <!-- Tipografías Corporativas -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -132,7 +132,7 @@
           <h1 class="font-display italic font-black text-2xl tracking-wide text-white">
             LETI<span class="text-brand-400">FIT</span>
           </h1>
-          <p class="text-[11px] font-medium text-zinc-400 tracking-wide uppercase">Nutrición Clínica &amp; Fitness Personalizado</p>
+          <p class="text-[11px] font-medium text-zinc-400 tracking-wide uppercase">Nutrición &amp; Fitness Personalizado</p>
         </div>
       </div>
 
@@ -209,7 +209,7 @@
                 <span id="cloud-status-text">Nube</span>
               </button>
             </div>
-            <div id="header-user-subtitle" class="text-[10px] text-zinc-400 truncate mt-0.5">Nutrición Clínica &amp; Fitness</div>
+            <div id="header-user-subtitle" class="text-[10px] text-zinc-400 truncate mt-0.5">Nutrición &amp; Fitness Personalizado</div>
           </div>
         </div>
 
@@ -298,7 +298,15 @@
        ========================================================================= */
     const DEFAULT_SUPABASE_URL = 'https://cusoxietwhfmnetzhvvg.supabase.co';
     const DEFAULT_SUPABASE_KEY = 'sb_publishable_708D4GBMVTQF0grwv2iWiA_fJg9M6oQ';
+    const SYSTEM_SETTINGS_ROW_ID = '__letifit_system_settings__';
     const LETICIA_WHATSAPP_NUMBER = '51959000016';
+    const DEFAULT_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-2.5-flash'];
+    const LETICIA_CONTACT = {
+      fullName: 'Leticia Melgar Cueto',
+      roleLabel: 'LetiFit — Nutrición & Fitness Personalizado',
+      whatsappDisplay: '+51 959 000 016',
+      email: 'letifitnutricionpersonalizada@gmail.com'
+    };
 
     const STORAGE_KEYS = {
       session: 'letifit_session_v3',
@@ -390,8 +398,11 @@ on conflict (id) do update set username = excluded.username, password = excluded
       },
       aiConfig: {
         apiKey: '',
-        selectedModel: 'gemini-2.5-flash',
-        availableModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
+        selectedModel: DEFAULT_GEMINI_MODELS[0],
+        availableModels: [...DEFAULT_GEMINI_MODELS],
+        validated: false,
+        validatedAt: '',
+        savedInCloud: false
       },
       appSettings: {
         showShoppingPrices: true
@@ -408,10 +419,13 @@ on conflict (id) do update set username = excluded.username, password = excluded
           const parsed = JSON.parse(aiRaw);
           state.aiConfig = {
             apiKey: String(parsed.apiKey || ''),
-            selectedModel: String(parsed.selectedModel || 'gemini-2.5-flash'),
+            selectedModel: String(parsed.selectedModel || DEFAULT_GEMINI_MODELS[0]),
             availableModels: Array.isArray(parsed.availableModels) && parsed.availableModels.length
               ? parsed.availableModels
-              : ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']
+              : [...DEFAULT_GEMINI_MODELS],
+            validated: Boolean(parsed.validated),
+            validatedAt: String(parsed.validatedAt || ''),
+            savedInCloud: Boolean(parsed.savedInCloud)
           };
         }
       } catch (e) { console.warn('No se pudo leer aiConfig:', e); }
@@ -478,9 +492,10 @@ on conflict (id) do update set username = excluded.username, password = excluded
       renderApp();
 
       try {
-        if (state.diets.length) {
-          await Promise.all(state.diets.map(d => upsertDietToSupabase(d)));
-        }
+        await Promise.all([
+          saveSystemSettingsToSupabase(),
+          ...state.diets.map(d => upsertDietToSupabase(d))
+        ]);
         showToast(
           nextVal
             ? 'Precios de compras ACTIVADOS en la app y en el PDF'
@@ -1262,6 +1277,35 @@ on conflict (id) do update set username = excluded.username, password = excluded
       if (error) throw error;
     }
 
+    async function saveSystemSettingsToSupabase() {
+      if (!isAdminUser()) return;
+      const sb = getSupabaseClient();
+      const payload = {
+        _isSystemSettings: true,
+        aiConfig: {
+          apiKey: state.aiConfig.validated ? String(state.aiConfig.apiKey || '') : '',
+          selectedModel: String(state.aiConfig.selectedModel || 'gemini-2.5-flash'),
+          availableModels: Array.isArray(state.aiConfig.availableModels) && state.aiConfig.availableModels.length
+            ? state.aiConfig.availableModels
+            : ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+          validated: Boolean(state.aiConfig.validated && state.aiConfig.apiKey),
+          validatedAt: state.aiConfig.validated ? String(state.aiConfig.validatedAt || '') : ''
+        },
+        appSettings: {
+          showShoppingPrices: Boolean(state.appSettings?.showShoppingPrices)
+        }
+      };
+      const { error } = await sb.from('letyfit_clients').upsert({
+        id: SYSTEM_SETTINGS_ROW_ID,
+        name: '__LETIFIT_SYSTEM_SETTINGS__',
+        profile: payload,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+      if (error) throw error;
+      state.aiConfig.savedInCloud = Boolean(payload.aiConfig.validated);
+      saveAiConfigToStorage();
+    }
+
     async function deleteClientFromSupabase(clientId) {
       const sb = getSupabaseClient();
       const { error } = await sb.from('letyfit_clients').delete().eq('id', clientId);
@@ -1380,7 +1424,35 @@ on conflict (id) do update set username = excluded.username, password = excluded
           if (dRes.error) throw dRes.error;
           if (uRes.error) throw uRes.error;
 
-          let clients = (cRes.data || []).map(normalizeClientRow);
+          const rawClientRows = cRes.data || [];
+          const sysRow = rawClientRows.find(r => r.id === SYSTEM_SETTINGS_ROW_ID || safeParseJsonObject(r.profile)._isSystemSettings === true);
+          const realClientRows = rawClientRows.filter(r => r.id !== SYSTEM_SETTINGS_ROW_ID && safeParseJsonObject(r.profile)._isSystemSettings !== true);
+
+          if (sysRow) {
+            const sysProfile = safeParseJsonObject(sysRow.profile);
+            const cloudAi = safeParseJsonObject(sysProfile.aiConfig);
+            if (cloudAi.apiKey && cloudAi.validated) {
+              const cloudModels = Array.isArray(cloudAi.availableModels) && cloudAi.availableModels.length
+                ? cloudAi.availableModels
+                : state.aiConfig.availableModels;
+              state.aiConfig = {
+                apiKey: String(cloudAi.apiKey),
+                selectedModel: String(cloudAi.selectedModel || cloudModels[0] || 'gemini-2.5-flash'),
+                availableModels: cloudModels,
+                validated: true,
+                validatedAt: String(cloudAi.validatedAt || ''),
+                savedInCloud: true
+              };
+              saveAiConfigToStorage();
+            }
+            const cloudApp = safeParseJsonObject(sysProfile.appSettings);
+            if (cloudApp.showShoppingPrices !== undefined) {
+              state.appSettings.showShoppingPrices = Boolean(cloudApp.showShoppingPrices);
+              saveAppSettingsToStorage();
+            }
+          }
+
+          let clients = realClientRows.map(normalizeClientRow);
           let diets = (dRes.data || []).map(normalizeDietRow);
           const users = uRes.data || [];
 
@@ -1519,7 +1591,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
           .select('id', { count: 'exact', head: true });
         if (error) throw error;
         if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-brand-400 shrink-0';
-        if (txt) txt.textContent = `Supabase activo • ${count ?? 0} usuario(s) registrados`;
+        if (txt) txt.textContent = `Conexión activa • ${count ?? 0} usuario(s) registrados`;
         return true;
       } catch (err) {
         console.error('Error conectando a letyfit_users:', err);
@@ -2597,6 +2669,54 @@ on conflict (id) do update set username = excluded.username, password = excluded
       };
     }
 
+    function sleepMs(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function setPlanProgress(prefix, { percent = 0, title = '', detail = '', status = 'active' } = {}) {
+      const wrap = document.getElementById(`${prefix}-progress-wrap`);
+      const titleEl = document.getElementById(`${prefix}-progress-title`);
+      const pctEl = document.getElementById(`${prefix}-progress-pct`);
+      const barEl = document.getElementById(`${prefix}-progress-bar`);
+      const detailEl = document.getElementById(`${prefix}-progress-detail`);
+      if (!wrap) return;
+
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+      wrap.classList.remove('hidden', 'border-brand-400/40', 'border-emerald-400/60', 'border-rose-500/45', 'bg-dark-900', 'bg-emerald-950/50', 'bg-rose-950/45');
+      if (status === 'done') {
+        wrap.classList.add('border-emerald-400/60', 'bg-emerald-950/50');
+      } else if (status === 'error') {
+        wrap.classList.add('border-rose-500/45', 'bg-rose-950/45');
+      } else {
+        wrap.classList.add('border-brand-400/40', 'bg-dark-900');
+      }
+
+      if (titleEl) {
+        titleEl.textContent = title || (status === 'done' ? '✓ Proceso completado' : 'Procesando...');
+        titleEl.className = `text-xs font-extrabold ${
+          status === 'done' ? 'text-brand-300' : (status === 'error' ? 'text-rose-200' : 'text-white')
+        }`;
+      }
+      if (pctEl) {
+        pctEl.textContent = status === 'done' ? '✓ 100%' : `${clamped}%`;
+        pctEl.className = `text-[11px] font-extrabold shrink-0 ${
+          status === 'done' ? 'text-brand-400' : (status === 'error' ? 'text-rose-300' : 'text-brand-300')
+        }`;
+      }
+      if (barEl) {
+        barEl.style.width = `${clamped}%`;
+        barEl.className = `h-full rounded-full transition-all duration-300 ${
+          status === 'done'
+            ? 'bg-brand-400'
+            : (status === 'error' ? 'bg-rose-500' : 'bg-gradient-to-r from-brand-500 via-brand-400 to-brand-300 animate-pulse')
+        }`;
+      }
+      if (detailEl) {
+        detailEl.textContent = detail || '';
+        detailEl.classList.toggle('hidden', !detail);
+      }
+    }
+
     async function createBasePlanForShopping() {
       if (!isAdminUser()) return;
       const client = getActiveClient();
@@ -2604,11 +2724,25 @@ on conflict (id) do update set username = excluded.username, password = excluded
         showToast('Selecciona un cliente primero', 'error');
         return;
       }
+      const btn = document.getElementById('new-plan-submit-btn');
+      const origBtnText = btn?.textContent || '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Creando plan base...';
+      }
+
       const code = String(document.getElementById('new-plan-code')?.value || '').trim() || getNextDietCode(client.id);
       const startDate = String(document.getElementById('new-plan-start')?.value || '').trim() || getTodayIsoDate();
       const durationMonths = Math.max(1, Number(document.getElementById('new-plan-months')?.value) || 1);
       const mealsPerDay = Math.max(2, Math.min(6, Number(document.getElementById('new-plan-meals')?.value) || Number(client.comidasDia) || 3));
       const customTitle = String(document.getElementById('new-plan-title')?.value || '').trim();
+
+      setPlanProgress('new-plan', {
+        percent: 25,
+        title: `Preparando ${code}...`,
+        detail: `Calculando cantidades escaladas para ${durationMonths === 1 ? '1 mes' : durationMonths + ' meses'} (${mealsPerDay} comidas/día).`,
+        status: 'active'
+      });
 
       const baseDiet = buildBaseShoppingDietForClient(client, code, {
         startDate,
@@ -2618,29 +2752,203 @@ on conflict (id) do update set username = excluded.username, password = excluded
       });
 
       try {
+        setPlanProgress('new-plan', {
+          percent: 65,
+          title: `Guardando ${code} en Supabase...`,
+          detail: 'Sincronizando Lista de Compras y configuración del plan en la nube.',
+          status: 'active'
+        });
         await upsertDietToSupabase(baseDiet);
         state.diets.push(baseDiet);
         state.activeDietId = baseDiet.id;
         state.selectedCalendarDate = baseDiet.startDate;
         const dt = parseIsoDate(baseDiet.startDate);
         state.calendarViewMonth = { year: dt.getFullYear(), month: dt.getMonth() };
+
+        setPlanProgress('new-plan', {
+          percent: 100,
+          title: `✓ ${code} creado y validado en Supabase`,
+          detail: 'Lista de Compras lista. Abriendo el nuevo plan...',
+          status: 'done'
+        });
+        showToast(`${code} creado con Lista de Compras. Esperando confirmación del cliente.`, 'success');
+        await sleepMs(750);
+
         state.activeTab = 'dieta';
         state.dietSubTab = 'compras';
-        showToast(`${code} creado con Lista de Compras. Esperando confirmación del cliente.`, 'success');
         renderApp();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
+        setPlanProgress('new-plan', {
+          percent: 100,
+          title: 'Error al crear el nuevo plan',
+          detail: String(err?.message || err),
+          status: 'error'
+        });
         showToast('Error creando plan base: ' + (err?.message || err), 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = origBtnText;
+        }
       }
     }
 
-    async function generateNewDiet(mode) {
+    function getGeminiGenerateUrl(model) {
+      const cleanModel = encodeURIComponent(model || DEFAULT_GEMINI_MODELS[0]);
+      return `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent`;
+    }
+
+    function getGeminiHeaders(apiKey, includeJson = true) {
+      const headers = { 'x-goog-api-key': String(apiKey || '').trim() };
+      if (includeJson) headers['Content-Type'] = 'application/json';
+      return headers;
+    }
+
+    function parseGeminiVersionScore(modelName) {
+      const m = String(modelName || '').match(/gemini-(\d+)(?:\.(\d+))?/i);
+      if (!m) return 0;
+      return (parseInt(m[1], 10) * 100) + parseInt(m[2] || '0', 10);
+    }
+
+    function filterAndRankGeminiModels(rawModels) {
+      const excluded = /embedding|imagen|veo|tts|native-audio|live|transcrib|aqa|robotics|computer-use|image-generation|image-preview|bisect/i;
+      const seen = new Set();
+      const filtered = (Array.isArray(rawModels) ? rawModels : [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, '').trim())
+        .filter(name => {
+          if (!name || !/^(?:gemini|gemma)/i.test(name) || excluded.test(name)) return false;
+          if (seen.has(name)) return false;
+          seen.add(name);
+          return true;
+        });
+
+      const scoreModel = name => {
+        const lower = name.toLowerCase();
+        let score = parseGeminiVersionScore(lower);
+        // Priorizar modelos flash-lite y flash (rápidos y disponibles en capa gratuita)
+        // antes que modelos pro/carbon/ultra (que suelen tener limit: 0 en capa gratuita)
+        if (/^gemini/i.test(lower)) score += 2000;
+        if (/flash-lite/i.test(lower)) score += 1200;
+        else if (/flash/i.test(lower)) score += 900;
+        else if (/pro/i.test(lower)) score += 250;
+        else if (/carbon|ultra|thinking/i.test(lower)) score += 100;
+        if (/latest/i.test(lower)) score += 80;
+        if (/-exp\b|experimental/i.test(lower)) score -= 120;
+        if (/preview/i.test(lower)) score -= 60;
+        if (/-\d{3}\b|-\d{2}-\d{2}\b/.test(lower)) score -= 40;
+        return score;
+      };
+
+      return filtered.sort((a, b) => scoreModel(b) - scoreModel(a));
+    }
+
+    function extractSuggestedGeminiModel(errorMessage, failedModel = '') {
+      const msg = String(errorMessage || '');
+      const failedClean = String(failedModel || '').toLowerCase();
+      const matches = [...msg.matchAll(/\b(?:models\/)?(gemini-[a-z0-9][a-z0-9._-]*)\b/gi)];
+      for (const m of matches) {
+        const candidate = m[1].replace(/[.,;:)]+$/, '');
+        if (candidate && candidate.toLowerCase() !== failedClean) {
+          return candidate;
+        }
+      }
+      return '';
+    }
+
+    function classifyGeminiError(status, errorMessage) {
+      const msg = String(errorMessage || '');
+      if (status === 401 || status === 403 || /api[_\s-]?key[_\s-]?invalid|api key not valid|unauthenticated|permission_denied|invalid api key/i.test(msg)) {
+        return 'auth';
+      }
+      if (status === 404 || /no longer available|not found|not supported for generatecontent|deprecated|is not available/i.test(msg)) {
+        return 'model_unavailable';
+      }
+      if (/limit:\s*0\b/i.test(msg) && /free[_\s-]?tier|quota/i.test(msg)) {
+        return 'model_no_free_quota';
+      }
+      if (status === 429 || /quota|resource_exhausted|rate limit/i.test(msg)) {
+        return 'quota';
+      }
+      return 'other';
+    }
+
+    async function fetchGeminiLiveModels(apiKey) {
+      const allRaw = [];
+      let pageToken = '';
+      let lastStatus = 200;
+
+      for (let page = 0; page < 5; page++) {
+        const qs = pageToken
+          ? `?pageSize=1000&pageToken=${encodeURIComponent(pageToken)}`
+          : '?pageSize=1000';
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models${qs}`, {
+          method: 'GET',
+          headers: getGeminiHeaders(apiKey, false)
+        });
+        lastStatus = resp.status;
+        let data = {};
+        try { data = await resp.json(); } catch (e) {}
+        if (!resp.ok) {
+          const msg = data?.error?.message || `HTTP ${resp.status}`;
+          return { ok: false, status: resp.status, models: [], errorMessage: msg, errorKind: classifyGeminiError(resp.status, msg) };
+        }
+        if (Array.isArray(data.models)) {
+          allRaw.push(...data.models);
+        }
+        if (!data.nextPageToken) break;
+        pageToken = data.nextPageToken;
+      }
+
+      const models = filterAndRankGeminiModels(allRaw);
+      return { ok: true, status: lastStatus, models, errorMessage: '', errorKind: '' };
+    }
+
+    async function callGeminiGenerate(model, apiKey, payload) {
+      const resp = await fetch(getGeminiGenerateUrl(model), {
+        method: 'POST',
+        headers: getGeminiHeaders(apiKey, true),
+        body: JSON.stringify(payload)
+      });
+      let data = {};
+      try { data = await resp.json(); } catch (e) {}
+      if (!resp.ok) {
+        const msg = data?.error?.message || `HTTP ${resp.status}`;
+        return {
+          ok: false,
+          status: resp.status,
+          data,
+          errorMessage: msg,
+          errorKind: classifyGeminiError(resp.status, msg),
+          suggestedModel: extractSuggestedGeminiModel(msg, model)
+        };
+      }
+      return { ok: true, status: resp.status, data, errorMessage: '', errorKind: '', suggestedModel: '' };
+    }
+
+    async function generateNewDiet(mode = 'auto') {
       if (!isAdminUser()) return;
       const client = getActiveClient();
       if (!client) {
         showToast('Selecciona un cliente primero', 'error');
         return;
       }
+
+      const submitBtn = document.getElementById('gen-submit-btn');
+      const origBtnText = submitBtn?.textContent || '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Generando plan y calendario...';
+      }
+
+      let creepTimer = null;
+      const stopCreep = () => {
+        if (creepTimer) {
+          clearInterval(creepTimer);
+          creepTimer = null;
+        }
+      };
 
       const statusBox = document.getElementById('gen-status-box');
       const setGenStatus = (msg, kind = 'info') => {
@@ -2652,48 +2960,85 @@ on conflict (id) do update set username = excluded.username, password = excluded
         statusBox.textContent = msg;
       };
 
-      // Re-verificación estricta en vivo contra Supabase
-      setGenStatus('Verificando confirmación de compras del cliente en Supabase...', 'info');
-      const existingActive = await refreshActiveDietFromSupabase(true);
-      if (!existingActive) {
-        setGenStatus('No hay una dieta activa seleccionada. Crea primero un Plan Base con Lista de Compras.', 'error');
-        return;
-      }
-
-      if (!existingActive.shoppingCompleted) {
-        renderApp();
-        setGenStatus(`Bloqueado: ${client.nombre} aún no ha confirmado (o desconfirmó) las compras de ${existingActive.code} desde su sesión. No se pueden generar comidas hasta que confirme.`, 'error');
-        showToast('Bloqueado: el cliente debe confirmar sus compras primero', 'error');
-        return;
-      }
-
-      const code = existingActive.code;
-      const customTitle = String(document.getElementById('gen-diet-title')?.value || '').trim() || existingActive.title;
-      const notes = String(document.getElementById('gen-diet-notes')?.value || '').trim();
-      const startDate = String(document.getElementById('gen-diet-start')?.value || '').trim() || existingActive.startDate || getTodayIsoDate();
-      const durationMonths = Math.max(1, Number(document.getElementById('gen-diet-months')?.value) || existingActive.durationMonths || 1);
-      const mealsPerDay = Math.max(2, Math.min(6, Number(document.getElementById('gen-diet-meals-day')?.value) || existingActive.mealsPerDay || Number(client.comidasDia) || 3));
-      const totalDays = durationMonths * 30;
-      const genOptions = { startDate, durationMonths, mealsPerDay };
-
-      let newDiet = null;
-
-      if (mode === 'local') {
-        setGenStatus(`Reemplazando ${code} — construyendo calendario de ${durationMonths === 1 ? '1 mes' : durationMonths + ' meses'} (${mealsPerDay} comidas/día)...`, 'info');
-        newDiet = buildLocalDietForClient(client, code, customTitle, notes, genOptions);
-      } else {
-        const apiKey = state.aiConfig.apiKey;
-        const model = state.aiConfig.selectedModel || 'gemini-2.5-flash';
-        if (!apiKey) {
-          setGenStatus('Configura primero tu Google Gemini API Key en Config/IA (o usa Motor Clínico Local).', 'error');
-          showToast('Falta Gemini API Key', 'error');
+      try {
+        // Paso 1: Re-verificación estricta en vivo contra Supabase
+        setPlanProgress('gen', {
+          percent: 12,
+          title: 'Verificando compras confirmadas...',
+          detail: 'Validando confirmación del cliente en Supabase.',
+          status: 'active'
+        });
+        setGenStatus('Verificando confirmación de compras del cliente en Supabase...', 'info');
+        const existingActive = await refreshActiveDietFromSupabase(true);
+        if (!existingActive) {
+          setPlanProgress('gen', { percent: 100, title: 'No hay dieta activa', detail: 'Crea primero un Plan Base con Lista de Compras.', status: 'error' });
+          setGenStatus('No hay una dieta activa seleccionada. Crea primero un Plan Base con Lista de Compras.', 'error');
           return;
         }
 
-        setGenStatus(`Generando y reemplazando ${code} (${durationMonths === 1 ? '1 mes' : durationMonths + ' meses'} • ${mealsPerDay} comidas/día) con ${model}...`, 'info');
+        if (!existingActive.shoppingCompleted) {
+          renderApp();
+          setPlanProgress('gen', { percent: 100, title: 'Generación bloqueada', detail: `${client.nombre} aún no confirma sus compras.`, status: 'error' });
+          setGenStatus(`Bloqueado: ${client.nombre} aún no ha confirmado (o desconfirmó) las compras de ${existingActive.code} desde su sesión. No se pueden generar comidas hasta que confirme.`, 'error');
+          showToast('Bloqueado: el cliente debe confirmar sus compras primero', 'error');
+          return;
+        }
 
-        const confirmedItems = (existingActive.shoppingList || []).map(s => `${s.item} (${s.qty})`).join(', ');
-        const prompt = `Eres un nutricionista clínico senior de la marca LetiFit en Perú supervisado por Leticia Melgar.
+        const code = existingActive.code;
+        const customTitle = String(document.getElementById('gen-diet-title')?.value || '').trim() || existingActive.title;
+        const notes = String(document.getElementById('gen-diet-notes')?.value || '').trim();
+        const startDate = String(document.getElementById('gen-diet-start')?.value || '').trim() || existingActive.startDate || getTodayIsoDate();
+        const durationMonths = Math.max(1, Number(document.getElementById('gen-diet-months')?.value) || existingActive.durationMonths || 1);
+        const mealsPerDay = Math.max(2, Math.min(6, Number(document.getElementById('gen-diet-meals-day')?.value) || existingActive.mealsPerDay || Number(client.comidasDia) || 3));
+        const totalDays = durationMonths * 30;
+        const genOptions = { startDate, durationMonths, mealsPerDay };
+
+        let newDiet = null;
+        let usedFallbackNotice = '';
+        const apiKey = String(state.aiConfig.apiKey || '').trim();
+        const model = state.aiConfig.selectedModel || DEFAULT_GEMINI_MODELS[0];
+        const shouldTryAi = mode !== 'local' && Boolean(apiKey);
+
+        if (!shouldTryAi) {
+          setPlanProgress('gen', {
+            percent: 45,
+            title: `Generando ${code} con Motor Local...`,
+            detail: `Calculando menús A/B/C para ${durationMonths === 1 ? '1 mes' : durationMonths + ' meses'} (${mealsPerDay} comidas/día).`,
+            status: 'active'
+          });
+          setGenStatus(`Generando ${code} con Motor Local — calendario de ${durationMonths === 1 ? '1 mes' : durationMonths + ' meses'} (${mealsPerDay} comidas/día)...`, 'info');
+          newDiet = buildLocalDietForClient(client, code, customTitle, notes, genOptions);
+        } else {
+          let creepPct = 30;
+          const aiStageLabels = [
+            'Analizando ficha clínica y compras confirmadas...',
+            'Diseñando Menús rotativos A, B y C...',
+            'Calculando gramos exactos y medidas caseras...',
+            'Armando cronograma de horarios y protocolo de salud...'
+          ];
+          setPlanProgress('gen', {
+            percent: creepPct,
+            title: `Generando ${code} con Gemini IA (${model})...`,
+            detail: aiStageLabels[0],
+            status: 'active'
+          });
+          setGenStatus(`Generando y reemplazando ${code} (${durationMonths === 1 ? '1 mes' : durationMonths + ' meses'} • ${mealsPerDay} comidas/día) con ${model}...`, 'info');
+
+          creepTimer = setInterval(() => {
+            if (creepPct < 80) {
+              creepPct = Math.min(80, creepPct + 4);
+              const stageIdx = Math.min(aiStageLabels.length - 1, Math.floor((creepPct - 30) / 14));
+              setPlanProgress('gen', {
+                percent: creepPct,
+                title: `Generando ${code} con Gemini IA (${model})...`,
+                detail: aiStageLabels[stageIdx],
+                status: 'active'
+              });
+            }
+          }, 550);
+
+          const confirmedItems = (existingActive.shoppingList || []).map(s => `${s.item} (${s.qty})`).join(', ');
+          const prompt = `Eres un nutricionista clínico senior de la marca LetiFit en Perú supervisado por Leticia Melgar.
 El cliente YA CONFIRMÓ SUS COMPRAS. Genera el plan completo (resumen, estrategia de salud, protocolo, cronograma de horarios, guía de cocina y calendario rotativo de comidas) en formato JSON ESTRICTO (sin texto adicional fuera del JSON) para el siguiente paciente:
 ${JSON.stringify(client, null, 2)}
 
@@ -2745,103 +3090,161 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
   "employeeGuide": ["string"]
 }`;
 
-        try {
-          const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.55, responseMimeType: 'application/json' }
-              })
+          try {
+            const genPayload = {
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.55, responseMimeType: 'application/json' }
+            };
+            let usedModel = model;
+            let genRes = await callGeminiGenerate(usedModel, apiKey, genPayload);
+
+            // Auto-recuperación si el modelo guardado fue deprecado o tiene limit: 0 en capa gratuita
+            if (!genRes.ok && (genRes.errorKind === 'model_unavailable' || genRes.errorKind === 'model_no_free_quota' || genRes.errorKind === 'quota')) {
+              const retryCandidates = [
+                genRes.suggestedModel,
+                ...(state.aiConfig.availableModels || []).filter(m => m !== usedModel && /flash/i.test(m)),
+                ...DEFAULT_GEMINI_MODELS.filter(m => m !== usedModel)
+              ].filter((v, idx, arr) => v && v !== usedModel && arr.indexOf(v) === idx).slice(0, 3);
+
+              for (const retryModel of retryCandidates) {
+                setGenStatus(`Modelo ${usedModel} sin disponibilidad; reintentando automáticamente con ${retryModel}...`, 'info');
+                const retryRes = await callGeminiGenerate(retryModel, apiKey, genPayload);
+                if (retryRes.ok) {
+                  usedModel = retryModel;
+                  genRes = retryRes;
+                  state.aiConfig.selectedModel = usedModel;
+                  if (!state.aiConfig.availableModels.includes(usedModel)) {
+                    state.aiConfig.availableModels = [usedModel, ...state.aiConfig.availableModels];
+                  }
+                  saveAiConfigToStorage();
+                  saveSystemSettingsToSupabase().catch(() => {});
+                  break;
+                }
+              }
             }
-          );
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
 
-          let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          const tick = String.fromCharCode(96);
-          const fenceRegex = new RegExp(tick + tick + tick + '(?:json)?', 'gi');
-          rawText = rawText.replace(fenceRegex, '').trim();
-          const firstBrace = rawText.indexOf('{');
-          const lastBrace = rawText.lastIndexOf('}');
-          if (firstBrace >= 0 && lastBrace > firstBrace) {
-            rawText = rawText.slice(firstBrace, lastBrace + 1);
+            if (!genRes.ok) throw new Error(genRes.errorMessage || `HTTP ${genRes.status}`);
+            const data = genRes.data;
+
+            stopCreep();
+            setPlanProgress('gen', {
+              percent: 84,
+              title: 'Validando estructura del plan...',
+              detail: 'Verificando menús A/B/C, macros, horarios y guía de cocina.',
+              status: 'active'
+            });
+
+            let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const tick = String.fromCharCode(96);
+            const fenceRegex = new RegExp(tick + tick + tick + '(?:json)?', 'gi');
+            rawText = rawText.replace(fenceRegex, '').trim();
+            const firstBrace = rawText.indexOf('{');
+            const lastBrace = rawText.lastIndexOf('}');
+            if (firstBrace >= 0 && lastBrace > firstBrace) {
+              rawText = rawText.slice(firstBrace, lastBrace + 1);
+            }
+
+            const parsed = JSON.parse(rawText);
+            const fallbackBase = buildLocalDietForClient(client, code, customTitle, notes, genOptions);
+            const parsedTemplates = Array.isArray(parsed.mealTemplates) && parsed.mealTemplates.some(t => Array.isArray(t.meals) && t.meals.length)
+              ? parsed.mealTemplates.filter(t => Array.isArray(t.meals) && t.meals.length).map((t, idx) => ({
+                  code: pickFirstText(t.code, String.fromCharCode(65 + idx)),
+                  name: pickFirstText(t.name, `Menú ${String.fromCharCode(65 + idx)}`),
+                  meals: t.meals
+                }))
+              : (Array.isArray(parsed.meals) && parsed.meals.length
+                ? [{ code: 'A', name: parsed.title || 'Menú Principal', meals: parsed.meals }]
+                : fallbackBase.mealTemplates);
+
+            const parsedProto = parsed.gastritisProtocol || parsed.healthProtocol || {};
+            newDiet = {
+              ...fallbackBase,
+              ...parsed,
+              id: existingActive.id,
+              clientId: client.id,
+              code,
+              title: pickFirstText(parsed.title, customTitle, fallbackBase.title),
+              calories: extractNumericValue(parsed.calories) || fallbackBase.calories,
+              proteinG: extractNumericValue(parsed.proteinG) || fallbackBase.proteinG,
+              carbsG: extractNumericValue(parsed.carbsG) || fallbackBase.carbsG,
+              fatsG: extractNumericValue(parsed.fatsG) || fallbackBase.fatsG,
+              summary: pickFirstText(parsed.summary, fallbackBase.summary),
+              antiNauseaStrategy: Array.isArray(parsed.antiNauseaStrategy) && parsed.antiNauseaStrategy.length
+                ? parsed.antiNauseaStrategy : fallbackBase.antiNauseaStrategy,
+              gastritisProtocol: {
+                allowed: Array.isArray(parsedProto.allowed) && parsedProto.allowed.length ? parsedProto.allowed : fallbackBase.gastritisProtocol.allowed,
+                avoid: Array.isArray(parsedProto.avoid) && parsedProto.avoid.length ? parsedProto.avoid : fallbackBase.gastritisProtocol.avoid,
+                tips: Array.isArray(parsedProto.tips) && parsedProto.tips.length ? parsedProto.tips : fallbackBase.gastritisProtocol.tips
+              },
+              schedule: Array.isArray(parsed.schedule) && parsed.schedule.length ? parsed.schedule : fallbackBase.schedule,
+              employeeGuide: Array.isArray(parsed.employeeGuide) && parsed.employeeGuide.length ? parsed.employeeGuide : fallbackBase.employeeGuide,
+              createdAt: existingActive.createdAt || new Date().toLocaleDateString('es-PE'),
+              source: `Gemini IA (${usedModel})`,
+              startDate,
+              durationMonths,
+              totalDays,
+              mealsPerDay,
+              mealTemplates: parsedTemplates,
+              meals: parsedTemplates[0]?.meals || parsed.meals || fallbackBase.meals
+            };
+          } catch (err) {
+            stopCreep();
+            console.warn('Gemini IA falló, usando respaldo local automático:', err);
+            usedFallbackNotice = `Gemini IA no respondió (${err?.message || 'revisa tu API Key en Config/IA'}); generado con Motor Local de respaldo.`;
+            setPlanProgress('gen', {
+              percent: 82,
+              title: 'Aplicando Motor Local de respaldo...',
+              detail: usedFallbackNotice,
+              status: 'active'
+            });
+            setGenStatus(usedFallbackNotice, 'info');
+            newDiet = buildLocalDietForClient(client, code, customTitle, notes, genOptions);
           }
-
-          const parsed = JSON.parse(rawText);
-          const fallbackBase = buildLocalDietForClient(client, code, customTitle, notes, genOptions);
-          const parsedTemplates = Array.isArray(parsed.mealTemplates) && parsed.mealTemplates.some(t => Array.isArray(t.meals) && t.meals.length)
-            ? parsed.mealTemplates.filter(t => Array.isArray(t.meals) && t.meals.length).map((t, idx) => ({
-                code: pickFirstText(t.code, String.fromCharCode(65 + idx)),
-                name: pickFirstText(t.name, `Menú ${String.fromCharCode(65 + idx)}`),
-                meals: t.meals
-              }))
-            : (Array.isArray(parsed.meals) && parsed.meals.length
-              ? [{ code: 'A', name: parsed.title || 'Menú Principal', meals: parsed.meals }]
-              : fallbackBase.mealTemplates);
-
-          const parsedProto = parsed.gastritisProtocol || parsed.healthProtocol || {};
-          newDiet = {
-            ...fallbackBase,
-            ...parsed,
-            id: existingActive.id,
-            clientId: client.id,
-            code,
-            title: pickFirstText(parsed.title, customTitle, fallbackBase.title),
-            calories: extractNumericValue(parsed.calories) || fallbackBase.calories,
-            proteinG: extractNumericValue(parsed.proteinG) || fallbackBase.proteinG,
-            carbsG: extractNumericValue(parsed.carbsG) || fallbackBase.carbsG,
-            fatsG: extractNumericValue(parsed.fatsG) || fallbackBase.fatsG,
-            summary: pickFirstText(parsed.summary, fallbackBase.summary),
-            antiNauseaStrategy: Array.isArray(parsed.antiNauseaStrategy) && parsed.antiNauseaStrategy.length
-              ? parsed.antiNauseaStrategy : fallbackBase.antiNauseaStrategy,
-            gastritisProtocol: {
-              allowed: Array.isArray(parsedProto.allowed) && parsedProto.allowed.length ? parsedProto.allowed : fallbackBase.gastritisProtocol.allowed,
-              avoid: Array.isArray(parsedProto.avoid) && parsedProto.avoid.length ? parsedProto.avoid : fallbackBase.gastritisProtocol.avoid,
-              tips: Array.isArray(parsedProto.tips) && parsedProto.tips.length ? parsedProto.tips : fallbackBase.gastritisProtocol.tips
-            },
-            schedule: Array.isArray(parsed.schedule) && parsed.schedule.length ? parsed.schedule : fallbackBase.schedule,
-            employeeGuide: Array.isArray(parsed.employeeGuide) && parsed.employeeGuide.length ? parsed.employeeGuide : fallbackBase.employeeGuide,
-            createdAt: existingActive.createdAt || new Date().toLocaleDateString('es-PE'),
-            source: `Gemini IA (${model})`,
-            startDate,
-            durationMonths,
-            totalDays,
-            mealsPerDay,
-            mealTemplates: parsedTemplates,
-            meals: parsedTemplates[0]?.meals || parsed.meals || fallbackBase.meals
-          };
-        } catch (err) {
-          console.error('Error Gemini generando dieta:', err);
-          setGenStatus('Error con Gemini IA: ' + (err?.message || err), 'error');
-          showToast('Error al generar con Gemini IA', 'error');
-          return;
         }
-      }
 
-      // Reemplaza la misma dieta conservando compras confirmadas e incrementando revisión
-      const nextRevision = (Number(existingActive.revisionCount) || 1) + (existingActive.calendarGenerated ? 1 : 0);
-      newDiet.id = existingActive.id;
-      newDiet.code = existingActive.code;
-      newDiet.shoppingCompleted = true;
-      newDiet.shoppingConfirmedAt = existingActive.shoppingConfirmedAt || '';
-      newDiet.shoppingConfirmedBy = existingActive.shoppingConfirmedBy || '';
-      newDiet.showShoppingPrices = Boolean(state.appSettings?.showShoppingPrices);
-      if (Array.isArray(existingActive.shoppingList) && existingActive.shoppingList.length) {
-        newDiet.shoppingList = existingActive.shoppingList;
-      }
-      newDiet.calendarGenerated = true;
-      newDiet.revisionCount = nextRevision;
-      newDiet.updatedAtLabel = new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' });
+        // Reemplaza la misma dieta conservando compras confirmadas e incrementando revisión
+        const nextRevision = (Number(existingActive.revisionCount) || 1) + (existingActive.calendarGenerated ? 1 : 0);
+        newDiet.id = existingActive.id;
+        newDiet.code = existingActive.code;
+        newDiet.shoppingCompleted = true;
+        newDiet.shoppingConfirmedAt = existingActive.shoppingConfirmedAt || '';
+        newDiet.shoppingConfirmedBy = existingActive.shoppingConfirmedBy || '';
+        newDiet.showShoppingPrices = Boolean(state.appSettings?.showShoppingPrices);
+        if (Array.isArray(existingActive.shoppingList) && existingActive.shoppingList.length) {
+          newDiet.shoppingList = existingActive.shoppingList;
+        }
+        newDiet.calendarGenerated = true;
+        newDiet.revisionCount = nextRevision;
+        newDiet.updatedAtLabel = new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' });
 
-      try {
+        setPlanProgress('gen', {
+          percent: 92,
+          title: `Guardando ${code} (Rev. #${nextRevision}) en Supabase...`,
+          detail: 'Actualizando calendario interactivo y reporte PDF corporativo.',
+          status: 'active'
+        });
         setGenStatus(`Actualizando ${code} (Rev. #${nextRevision}) y PDF en Supabase...`, 'info');
         await upsertDietToSupabase(newDiet);
+
         const existingIdx = state.diets.findIndex(d => d.id === newDiet.id);
         if (existingIdx >= 0) state.diets[existingIdx] = newDiet;
         else state.diets.push(newDiet);
+
+        setPlanProgress('gen', {
+          percent: 100,
+          title: `✓ ¡${code} (Rev. #${nextRevision}) generado y validado!`,
+          detail: usedFallbackNotice || `Fuente: ${newDiet.source} • Calendario y PDF listos. Abriendo comidas...`,
+          status: 'done'
+        });
+        setGenStatus(`✓ ${code} (Rev. #${nextRevision}) generado y sincronizado correctamente en Supabase.`, 'success');
+        showToast(
+          usedFallbackNotice
+            ? `${code} actualizada (Rev. #${nextRevision}) con Motor Local de respaldo.`
+            : `${code} reemplazada (Rev. #${nextRevision}). Calendario y PDF actualizados.`,
+          usedFallbackNotice ? 'info' : 'success'
+        );
+
+        await sleepMs(850);
 
         state.activeDietId = newDiet.id;
         state.selectedCalendarDate = newDiet.startDate;
@@ -2849,132 +3252,285 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
         state.calendarViewMonth = { year: startDt.getFullYear(), month: startDt.getMonth() };
         state.activeTab = 'dieta';
         state.dietSubTab = 'comidas';
-        showToast(`${code} reemplazada (Rev. #${nextRevision}). Calendario y PDF actualizados.`, 'success');
         renderApp();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
+        stopCreep();
+        setPlanProgress('gen', {
+          percent: 100,
+          title: 'Error al guardar en Supabase',
+          detail: String(err?.message || err),
+          status: 'error'
+        });
         setGenStatus('Error guardando en Supabase: ' + (err?.message || err), 'error');
         showToast('No se pudo guardar en Supabase', 'error');
+      } finally {
+        stopCreep();
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText;
+        }
       }
     }
 
     /* =========================================================================
-       11. CONFIGURACIÓN GEMINI API (DETECTAR MODELOS + PROBAR) & SUPABASE
+       11. CONFIGURACIÓN GEMINI API (PIPELINE UNIFICADO: DETECTAR, VALIDAR Y BD)
        ========================================================================= */
-    function saveGeminiApiKey() {
-      const key = String(document.getElementById('cfg-gemini-key')?.value || '').trim();
-      const model = String(document.getElementById('cfg-gemini-model')?.value || state.aiConfig.selectedModel || 'gemini-2.5-flash');
-      state.aiConfig.apiKey = key;
-      state.aiConfig.selectedModel = model;
+    function renderGeminiResultBox(message, kind = 'info') {
+      const box = document.getElementById('cfg-gemini-result');
+      if (!box) return;
+      box.classList.remove(
+        'hidden',
+        'bg-dark-900', 'border-zinc-700', 'text-zinc-200',
+        'bg-emerald-950/60', 'border-brand-400/45', 'text-brand-300',
+        'bg-rose-950/60', 'border-rose-500/40', 'text-rose-200'
+      );
+      if (kind === 'success') box.classList.add('bg-emerald-950/60', 'border-brand-400/45', 'text-brand-300');
+      else if (kind === 'error') box.classList.add('bg-rose-950/60', 'border-rose-500/40', 'text-rose-200');
+      else box.classList.add('bg-dark-900', 'border-zinc-700', 'text-zinc-200');
+      box.textContent = message;
+    }
+
+    async function clearGeminiApiKey() {
+      const ok = await openConfirmModal(
+        'Quitar API Key',
+        '¿Eliminar la API Key de Gemini de la base de datos? La app seguirá funcionando con el Motor Local.',
+        'Quitar clave'
+      );
+      if (!ok) return;
+      state.aiConfig = {
+        apiKey: '',
+        selectedModel: DEFAULT_GEMINI_MODELS[0],
+        availableModels: [...DEFAULT_GEMINI_MODELS],
+        validated: false,
+        validatedAt: '',
+        savedInCloud: false
+      };
       saveAiConfigToStorage();
-      showToast('Configuración de Gemini guardada localmente', 'success');
+      try {
+        await saveSystemSettingsToSupabase();
+        showToast('API Key eliminada de la base de datos. Se usará Motor Local.', 'info');
+      } catch (err) {
+        showToast('API Key borrada localmente (error sincronizando con BD)', 'error');
+      }
       renderApp();
     }
 
-    function setSelectedGeminiModel(modelName) {
-      state.aiConfig.selectedModel = modelName;
-      saveAiConfigToStorage();
-      showToast(`Modelo activo: ${modelName}`, 'info');
-    }
-
-    async function detectGeminiModels() {
+    async function validateAndSaveGeminiConfig(action = 'validate') {
       const keyInp = document.getElementById('cfg-gemini-key');
-      const apiKey = String(keyInp?.value || state.aiConfig.apiKey || '').trim();
-      const out = document.getElementById('cfg-gemini-result');
-      if (!apiKey) {
-        showToast('Ingresa primero tu API Key de Google Gemini', 'error');
-        return;
-      }
-      state.aiConfig.apiKey = apiKey;
-      saveAiConfigToStorage();
+      const modelSel = document.getElementById('cfg-gemini-model');
+      const apiKey = String(keyInp?.value ?? state.aiConfig.apiKey ?? '').trim();
+      const requestedModel = String(modelSel?.value || state.aiConfig.selectedModel || DEFAULT_GEMINI_MODELS[0]).trim();
 
-      if (out) {
-        out.classList.remove('hidden');
-        out.textContent = 'Consultando modelos disponibles en Google Gemini...';
+      if (!apiKey) {
+        if (action === 'save') {
+          await clearGeminiApiKey();
+        } else {
+          showToast('Ingresa tu API Key de Google AI Studio primero', 'error');
+          renderGeminiResultBox('Ingresa tu API Key de Google AI Studio (AIzaSy... o AQ...) para validarla.', 'error');
+        }
+        return false;
       }
+
+      // Si el usuario solo pulsó Guardar sobre una clave ya validada y el modelo actual sigue siendo el mismo
+      if (action === 'save' && state.aiConfig.validated && state.aiConfig.apiKey === apiKey && state.aiConfig.selectedModel === requestedModel) {
+        try {
+          await saveSystemSettingsToSupabase();
+          showToast(`Configuración sincronizada en BD (${requestedModel})`, 'success');
+          renderApp();
+          renderGeminiResultBox(`✓ Configuración sincronizada en Supabase • Modelo activo: ${requestedModel}`, 'success');
+          return true;
+        } catch (err) {
+          showToast('Error guardando en Supabase: ' + (err?.message || err), 'error');
+          return false;
+        }
+      }
+
+      state.aiConfig.apiKey = apiKey;
+      renderGeminiResultBox('Paso 1/2: Consultando modelos disponibles en Google Gemini...', 'info');
 
       try {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
-
-        const models = (data.models || [])
-          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-          .map(m => String(m.name || '').replace(/^models\//, ''))
-          .filter(name => /gemini/i.test(name));
-
-        if (!models.length) {
-          throw new Error('No se encontraron modelos Gemini con soporte generateContent.');
+        // PASO 1: Consultar catálogo completo (paginado) de modelos de la cuenta
+        const listRes = await fetchGeminiLiveModels(apiKey);
+        if (!listRes.ok) {
+          if (listRes.errorKind === 'auth') {
+            throw Object.assign(new Error(listRes.errorMessage), { errorKind: 'auth' });
+          }
         }
 
-        state.aiConfig.availableModels = models;
-        if (!models.includes(state.aiConfig.selectedModel)) {
-          state.aiConfig.selectedModel = models.find(m => /2\.5-flash|2\.0-flash/i.test(m)) || models[0];
+        let liveModels = listRes.ok && listRes.models.length
+          ? [...listRes.models]
+          : [...new Set([requestedModel, ...DEFAULT_GEMINI_MODELS])];
+
+        // Actualizar el desplegable inmediatamente con TODOS los modelos detectados
+        state.aiConfig.availableModels = [...liveModels];
+        saveAiConfigToStorage();
+
+        // PASO 2: Construir cola inteligente de modelos a validar con generateContent
+        const probeQueue = [];
+        const addProbe = m => {
+          const clean = String(m || '').trim();
+          if (clean && !probeQueue.includes(clean)) probeQueue.push(clean);
+        };
+
+        if (action !== 'detect' && requestedModel) {
+          addProbe(requestedModel);
         }
+        // Priorizar flash-lite / flash primero, luego el resto del catálogo real
+        liveModels.forEach(addProbe);
+        DEFAULT_GEMINI_MODELS.forEach(addProbe);
+
+        const pingPayload = {
+          contents: [{ parts: [{ text: 'Responde solo: OK' }] }],
+          generationConfig: { maxOutputTokens: 16, temperature: 0 }
+        };
+
+        const deprecatedSet = new Set();
+        const noQuotaSet = new Set();
+        let workingModel = '';
+        let workingMs = 0;
+        let lastErr = null;
+        let attempts = 0;
+        const maxAttempts = 10;
+
+        for (let i = 0; i < probeQueue.length && attempts < maxAttempts; i++) {
+          const candidate = probeQueue[i];
+          if (deprecatedSet.has(candidate) || noQuotaSet.has(candidate)) continue;
+          attempts++;
+
+          renderGeminiResultBox(`Paso 2/2 (${liveModels.length} modelos detectados): probando ${candidate} (${attempts}/${Math.min(maxAttempts, probeQueue.length)})...`, 'info');
+          const t0 = performance.now();
+          const res = await callGeminiGenerate(candidate, apiKey, pingPayload);
+
+          if (res.ok) {
+            workingModel = candidate;
+            workingMs = Math.round(performance.now() - t0);
+            break;
+          }
+
+          lastErr = res;
+          if (res.errorKind === 'auth') {
+            throw Object.assign(new Error(res.errorMessage), { errorKind: 'auth' });
+          }
+          if (res.errorKind === 'model_unavailable') {
+            deprecatedSet.add(candidate);
+            if (res.suggestedModel && !deprecatedSet.has(res.suggestedModel)) {
+              if (!liveModels.includes(res.suggestedModel)) {
+                liveModels.unshift(res.suggestedModel);
+              }
+              if (!probeQueue.includes(res.suggestedModel)) {
+                probeQueue.splice(i + 1, 0, res.suggestedModel);
+              }
+            }
+            continue;
+          }
+          if (res.errorKind === 'model_no_free_quota' || res.errorKind === 'quota') {
+            // En Gemini cada modelo tiene su propia cuota (ej. modelos pro/carbon tienen limit: 0 en capa gratuita).
+            // Saltamos este modelo y seguimos probando el siguiente modelo compatible.
+            noQuotaSet.add(candidate);
+            continue;
+          }
+        }
+
+        if (!workingModel) {
+          // Mantener todos los modelos detectados en el desplegable para que el usuario pueda verlos
+          state.aiConfig.availableModels = liveModels.filter(m => !deprecatedSet.has(m));
+          saveAiConfigToStorage();
+          throw Object.assign(
+            new Error(lastErr?.errorMessage || 'Ningún modelo respondió correctamente a generateContent.'),
+            { errorKind: lastErr?.errorKind || 'other', detectedCount: state.aiConfig.availableModels.length }
+          );
+        }
+
+        // Conservar TODOS los modelos activos reconocidos por la API Key (quitando solo los retirados/404)
+        let cleanedModels = liveModels.filter(m => !deprecatedSet.has(m));
+        if (!cleanedModels.includes(workingModel)) {
+          cleanedModels.unshift(workingModel);
+        }
+
+        const autoSwitchedReason = requestedModel && requestedModel !== workingModel
+          ? (deprecatedSet.has(requestedModel)
+              ? ` (${requestedModel} fue retirado por Google; cambiado automáticamente a ${workingModel})`
+              : (noQuotaSet.has(requestedModel)
+                  ? ` (${requestedModel} no tiene cuota gratuita disponible; cambiado automáticamente a ${workingModel})`
+                  : ''))
+          : '';
+
+        state.aiConfig = {
+          apiKey,
+          selectedModel: workingModel,
+          availableModels: cleanedModels,
+          validated: true,
+          validatedAt: new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }),
+          savedInCloud: false
+        };
+        saveAiConfigToStorage();
+
+        let cloudStatus = 'Guardada en Supabase';
+        try {
+          await saveSystemSettingsToSupabase();
+        } catch (cloudErr) {
+          cloudStatus = 'Validada localmente (error al guardar en BD)';
+        }
+
+        renderApp();
+        renderGeminiResultBox(
+          `✓ API Key validada (${workingMs} ms) • ${cloudStatus} • ${cleanedModels.length} modelos reconocidos • Modelo activo: ${workingModel}${autoSwitchedReason}`,
+          'success'
+        );
+        showToast(
+          autoSwitchedReason
+            ? `API Key validada • ${cleanedModels.length} modelos • Activo: ${workingModel}`
+            : `API Key validada y guardada en Supabase (${workingModel})`,
+          'success'
+        );
+        return true;
+      } catch (err) {
+        const kind = err?.errorKind || 'other';
+        state.aiConfig.validated = false;
+        state.aiConfig.savedInCloud = false;
         saveAiConfigToStorage();
         renderApp();
 
-        const refreshedOut = document.getElementById('cfg-gemini-result');
-        if (refreshedOut) {
-          refreshedOut.classList.remove('hidden');
-          refreshedOut.textContent = `✓ ${models.length} modelos detectados. Activo: ${state.aiConfig.selectedModel}`;
+        let toastText = 'Error al validar Gemini IA';
+        let prefix = 'Error de validación (no se guardó en BD): ';
+        if (kind === 'auth') {
+          toastText = 'API Key rechazada por Google';
+          prefix = 'API Key inválida o sin permisos (no se guardó en BD): ';
+        } else if (kind === 'model_no_free_quota') {
+          toastText = 'Los modelos probados requieren facturación (limit: 0)';
+          prefix = `Se detectaron ${err?.detectedCount || state.aiConfig.availableModels.length} modelos, pero los probados tienen limit: 0 en capa gratuita: `;
+        } else if (kind === 'quota') {
+          toastText = 'Cuota de Gemini agotada en los modelos probados';
+          prefix = 'Límite de cuota alcanzado en Google Gemini: ';
         }
-        showToast(`${models.length} modelos Gemini detectados`, 'success');
-      } catch (err) {
-        if (out) {
-          out.classList.remove('hidden');
-          out.textContent = 'Error detectando modelos: ' + (err?.message || err);
-        }
-        showToast('Error al detectar modelos Gemini', 'error');
+        renderGeminiResultBox(prefix + (err?.message || err), 'error');
+        showToast(toastText, 'error');
+        return false;
       }
     }
 
+    async function saveGeminiApiKey() {
+      return validateAndSaveGeminiConfig('save');
+    }
+
+    async function detectGeminiModels() {
+      return validateAndSaveGeminiConfig('detect');
+    }
+
     async function testGeminiConnection() {
-      const keyInp = document.getElementById('cfg-gemini-key');
-      const apiKey = String(keyInp?.value || state.aiConfig.apiKey || '').trim();
-      const model = String(document.getElementById('cfg-gemini-model')?.value || state.aiConfig.selectedModel || 'gemini-2.5-flash');
-      const out = document.getElementById('cfg-gemini-result');
-      if (!apiKey) {
-        showToast('Ingresa tu Gemini API Key primero', 'error');
+      return validateAndSaveGeminiConfig('test');
+    }
+
+    async function setSelectedGeminiModel(modelName) {
+      state.aiConfig.selectedModel = modelName;
+      saveAiConfigToStorage();
+      if (state.aiConfig.validated && state.aiConfig.apiKey) {
+        // Verificar rápidamente que el nuevo modelo elegido también funcione y guardarlo en BD
+        await validateAndSaveGeminiConfig('test');
         return;
       }
-      state.aiConfig.apiKey = apiKey;
-      state.aiConfig.selectedModel = model;
-      saveAiConfigToStorage();
-
-      if (out) {
-        out.classList.remove('hidden');
-        out.textContent = `Probando conexión con ${model}...`;
-      }
-
-      const t0 = performance.now();
-      try {
-        const resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: 'Responde brevemente: LetiFit IA conectada correctamente.' }] }]
-            })
-          }
-        );
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data?.error?.message || `HTTP ${resp.status}`);
-        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'OK';
-        const ms = Math.round(performance.now() - t0);
-        if (out) {
-          out.classList.remove('hidden');
-          out.textContent = `✓ Conexión exitosa (${ms} ms) • ${model}: "${reply.trim().slice(0, 100)}"`;
-        }
-        showToast(`Gemini IA (${model}) conectado con éxito`, 'success');
-      } catch (err) {
-        if (out) {
-          out.classList.remove('hidden');
-          out.textContent = 'Error de prueba: ' + (err?.message || err);
-        }
-        showToast('Error probando Gemini IA', 'error');
-      }
+      showToast(`Modelo seleccionado: ${modelName}`, 'info');
     }
 
     async function saveAndTestSupabaseConfig() {
@@ -3257,10 +3813,31 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
           </div>
         </div>
 
+        <!-- 8. POSTFIRMA Y DATOS DE CONTACTO CORPORATIVO -->
+        <div style="page-break-inside:avoid;margin-top:8px;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #38e5ce;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:14px;">
+          <div style="display:flex;align-items:center;gap:11px;">
+            <div>${getLetiFitLogoSvg(42)}</div>
+            <div>
+              <div style="width:140px;border-bottom:1.5px solid #09090b;margin-bottom:5px;padding-bottom:3px;font-family:Montserrat,Arial,sans-serif;font-style:italic;font-weight:900;font-size:15px;letter-spacing:0.8px;line-height:1;color:#09090b;">
+                LETI<span style="color:#10b09b;">FIT</span>
+              </div>
+              <div style="font-size:11px;font-weight:800;color:#09090b;line-height:1.2;">${escapeHtml(LETICIA_CONTACT.fullName)}</div>
+              <div style="font-size:9px;font-weight:600;color:#475569;margin-top:1px;">${escapeHtml(LETICIA_CONTACT.roleLabel)}</div>
+            </div>
+          </div>
+
+          <div style="text-align:right;font-size:9.2px;color:#334155;line-height:1.55;">
+            <div style="font-size:8.5px;font-weight:800;color:#0f766e;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">Datos de Contacto</div>
+            <div><strong>WhatsApp:</strong> <a href="https://wa.me/${LETICIA_WHATSAPP_NUMBER}" style="color:#09090b;text-decoration:none;font-weight:700;">${escapeHtml(LETICIA_CONTACT.whatsappDisplay)}</a></div>
+            <div><strong>Correo:</strong> <a href="mailto:${escapeHtml(LETICIA_CONTACT.email)}" style="color:#09090b;text-decoration:none;">${escapeHtml(LETICIA_CONTACT.email)}</a></div>
+            <div style="color:#64748b;">Perú • Seguimiento Personalizado</div>
+          </div>
+        </div>
+
         <!-- PIE CORPORATIVO -->
         <div style="border-top:2px solid #09090b;padding-top:8px;display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#64748b;">
-          <span><strong style="color:#09090b;">LetiFit</strong> • Nutrición Clínica &amp; Fitness Personalizado</span>
-          <span>Supervisado por <strong>Leticia Melgar</strong> • ${escapeHtml(diet.code)}</span>
+          <span><strong style="color:#09090b;">LetiFit</strong> • Nutrición &amp; Fitness Personalizado</span>
+          <span>Supervisado por <strong>${escapeHtml(LETICIA_CONTACT.fullName)}</strong> • ${escapeHtml(diet.code)} (Rev. #${escapeHtml(diet.revisionCount || 1)})</span>
         </div>
       `;
 
@@ -3986,7 +4563,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
           <div class="bg-dark-800 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-brand-400 truncate">PLANES EN SUPABASE • ${escapeHtml(client.nombre)}</div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-brand-400 truncate">PLAN PERSONALIZADO • ${escapeHtml(client.nombre)}</div>
                 <div class="text-[11px] text-zinc-400 truncate mt-0.5">${escapeHtml(diet.source)} • ${escapeHtml(diet.createdAt)}</div>
               </div>
               <button onclick="openPdfModal()" class="px-3 py-1.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-[11px] shrink-0 transition">
@@ -4387,33 +4964,40 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <p class="text-[9.5px] text-zinc-500 mt-1">Se completó automáticamente con todos los datos de ${escapeHtml(client.nombre)} y sus compras. Puedes editar o agregar notas antes de generar.</p>
               </div>
 
-              <div class="flex items-center justify-between bg-dark-900 border border-zinc-800 rounded-xl px-3 py-2 text-[11px]">
-                <span class="text-zinc-400">Modelo IA activo:</span>
-                <span class="font-bold text-brand-300 truncate">${escapeHtml(state.aiConfig.selectedModel || 'gemini-2.5-flash')}</span>
+              <div class="flex items-center justify-between gap-2 bg-dark-900 border border-zinc-800 rounded-xl px-3 py-2 text-[11px]">
+                <span class="text-zinc-400">Motor activo:</span>
+                ${state.aiConfig.apiKey
+                  ? `<span class="font-bold text-brand-300 truncate">Gemini IA (${escapeHtml(state.aiConfig.selectedModel || DEFAULT_GEMINI_MODELS[0])})</span>`
+                  : `<div class="flex items-center gap-2 min-w-0">
+                      <span class="font-bold text-zinc-200 truncate">Motor Local</span>
+                      <button type="button" onclick="switchTab('config')" class="text-[10px] font-bold text-brand-400 hover:underline shrink-0">Activar IA</button>
+                    </div>`}
               </div>
 
-              <div id="gen-status-box" class="hidden border rounded-xl px-3 py-2.5 text-xs font-medium leading-relaxed"></div>
+              <!-- Barra de progreso en vivo para Generar / Reemplazar -->
+              <div id="gen-progress-wrap" class="hidden bg-dark-900 border border-brand-400/40 rounded-2xl p-3 space-y-2 fade-in">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="gen-progress-title" class="text-xs font-extrabold text-white">Preparando generación...</span>
+                  <span id="gen-progress-pct" class="text-[11px] font-extrabold text-brand-300 shrink-0">0%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-dark-800 border border-zinc-800 overflow-hidden">
+                  <div id="gen-progress-bar" style="width:0%" class="h-full rounded-full bg-brand-400 transition-all duration-300"></div>
+                </div>
+                <div id="gen-progress-detail" class="text-[10.5px] text-zinc-300 leading-snug break-words [overflow-wrap:anywhere]"></div>
+              </div>
 
-              <div class="grid grid-cols-1 gap-2 pt-1">
-                <button onclick="generateNewDiet('ai')" ${isUnlocked ? '' : 'disabled'}
-                  class="w-full py-3 rounded-2xl font-display font-extrabold text-xs transition ${
+              <div id="gen-status-box" class="hidden border rounded-xl px-3 py-2.5 text-xs font-medium leading-relaxed break-words [overflow-wrap:anywhere]"></div>
+
+              <div class="pt-1">
+                <button id="gen-submit-btn" onclick="generateNewDiet('auto')" ${isUnlocked ? '' : 'disabled'}
+                  class="w-full py-3.5 rounded-2xl font-display font-extrabold text-xs transition ${
                     isUnlocked
                       ? 'bg-gradient-to-r from-brand-400 to-brand-500 hover:from-brand-300 hover:to-brand-400 text-dark-950 shadow-lg shadow-brand-400/20'
                       : 'bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed'
                   }">
                   ${isUnlocked
-                    ? `✨ Generar / Reemplazar ${escapeHtml(activeDiet.code)} + Calendario + PDF (Gemini IA)`
+                    ? `✨ Generar / Reemplazar ${escapeHtml(activeDiet.code)} + Calendario + PDF`
                     : `🔒 Bloqueado hasta confirmación de compras (${escapeHtml(activeDiet.code)})`}
-                </button>
-                <button onclick="generateNewDiet('local')" ${isUnlocked ? '' : 'disabled'}
-                  class="w-full py-2.5 rounded-2xl font-bold text-xs transition ${
-                    isUnlocked
-                      ? 'bg-dark-900 hover:bg-dark-700 border border-brand-400/35 text-brand-300'
-                      : 'bg-dark-900/60 border border-zinc-800 text-zinc-600 cursor-not-allowed'
-                  }">
-                  ${isUnlocked
-                    ? `Generar / Reemplazar ${escapeHtml(activeDiet.code)} (Motor Clínico Local)`
-                    : '🔒 Motor Local bloqueado hasta confirmación de compras'}
                 </button>
               </div>
             ` : `
@@ -4468,7 +5052,19 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <input id="new-plan-title" placeholder="Ej: Fase 2 — Definición & Control Digestivo" class="${inputCls}" />
               </div>
 
-              <button type="button" onclick="createBasePlanForShopping()"
+              <!-- Barra de progreso en vivo para Crear Nuevo Plan Base -->
+              <div id="new-plan-progress-wrap" class="hidden bg-dark-900 border border-brand-400/40 rounded-2xl p-3 space-y-2 fade-in">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="new-plan-progress-title" class="text-xs font-extrabold text-white">Preparando plan base...</span>
+                  <span id="new-plan-progress-pct" class="text-[11px] font-extrabold text-brand-300 shrink-0">0%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-dark-800 border border-zinc-800 overflow-hidden">
+                  <div id="new-plan-progress-bar" style="width:0%" class="h-full rounded-full bg-brand-400 transition-all duration-300"></div>
+                </div>
+                <div id="new-plan-progress-detail" class="text-[10.5px] text-zinc-300 leading-snug break-words [overflow-wrap:anywhere]"></div>
+              </div>
+
+              <button id="new-plan-submit-btn" type="button" onclick="createBasePlanForShopping()"
                 class="w-full py-2.5 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/45 text-brand-300 font-extrabold text-xs transition">
                 + Crear ${escapeHtml(nextCode)} con Lista de Compras (Pendiente de Confirmación)
               </button>
@@ -4623,37 +5219,56 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
           <!-- Configuración Google Gemini -->
           <div class="bg-dark-800 border border-brand-400/30 rounded-2xl p-4 space-y-3">
-            <div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Inteligencia Artificial</span>
-              <h2 class="font-display font-bold text-sm text-white mt-0.5">Google Gemini API &amp; Modelos</h2>
-              <p class="text-[10.5px] text-zinc-400 mt-0.5">La API Key se guarda únicamente en este navegador (localStorage).</p>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Inteligencia Artificial</span>
+                <h2 class="font-display font-bold text-sm text-white mt-0.5">Google Gemini API &amp; Modelos</h2>
+                <p class="text-[10.5px] text-zinc-400 mt-0.5">Al validar la API Key se guardan en la base de datos la clave, los modelos reconocidos y el modelo elegido.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[9.5px] font-extrabold shrink-0 ${
+                state.aiConfig.validated && state.aiConfig.apiKey
+                  ? 'bg-brand-400/15 text-brand-300 border border-brand-400/40'
+                  : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+              }">
+                ${state.aiConfig.validated && state.aiConfig.apiKey ? '✓ Validada en BD' : 'Sin validar'}
+              </span>
             </div>
+
+            ${state.aiConfig.validated && state.aiConfig.apiKey ? `
+              <div class="bg-dark-900 border border-brand-400/25 rounded-xl px-3 py-2 text-[10.5px] text-brand-300 flex items-center justify-between gap-2">
+                <span>${models.length} modelos reconocidos • Activo: <strong>${escapeHtml(state.aiConfig.selectedModel)}</strong></span>
+                ${state.aiConfig.validatedAt ? `<span class="text-[9.5px] text-zinc-400 shrink-0">${escapeHtml(state.aiConfig.validatedAt)}</span>` : ''}
+              </div>` : ''}
 
             <div>
               <label class="${lbl}">Google Gemini API Key</label>
-              <input id="cfg-gemini-key" type="password" value="${escapeHtml(state.aiConfig.apiKey)}" placeholder="AIzaSy..." class="${inp}" />
+              <input id="cfg-gemini-key" type="password" value="${escapeHtml(state.aiConfig.apiKey)}" placeholder="AIzaSy... o AQ...." class="${inp}" />
+              <p class="text-[9.5px] text-zinc-500 mt-1">Ingresa tu API Key de Google AI Studio (AIzaSy... o AQ...). Si queda vacía, el botón Generar usará el Motor Local automáticamente.</p>
             </div>
 
             <div>
-              <label class="${lbl}">Modelo Activo (generateContent)</label>
+              <label class="${lbl}">Modelo Activo (${models.length} modelos en lista)</label>
               <select id="cfg-gemini-model" onchange="setSelectedGeminiModel(this.value)" class="${inp}">
                 ${models.map(m => `<option value="${escapeHtml(m)}" ${m === state.aiConfig.selectedModel ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
               </select>
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5">
-              <button type="button" onclick="saveGeminiApiKey()" class="py-2 rounded-xl bg-dark-900 border border-zinc-700 hover:border-brand-400 text-zinc-200 font-bold text-[11px] transition">
-                Guardar
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="detectGeminiModels()" class="py-2.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-[11px] transition">
+                ✓ Validar, Detectar y Guardar
               </button>
-              <button type="button" onclick="detectGeminiModels()" class="py-2 rounded-xl bg-brand-400/15 border border-brand-400/40 text-brand-300 font-bold text-[11px] transition">
-                Detectar
-              </button>
-              <button type="button" onclick="testGeminiConnection()" class="py-2 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-[11px] transition">
-                Probar
+              <button type="button" onclick="testGeminiConnection()" class="py-2.5 rounded-xl bg-dark-900 border border-brand-400/40 hover:border-brand-400 text-brand-300 font-bold text-[11px] transition">
+                Probar modelo elegido
               </button>
             </div>
+            ${state.aiConfig.apiKey ? `
+              <div class="text-right">
+                <button type="button" onclick="clearGeminiApiKey()" class="text-[10px] text-zinc-400 hover:text-rose-300 underline">
+                  Quitar API Key (usar solo Motor Local)
+                </button>
+              </div>` : ''}
 
-            <div id="cfg-gemini-result" class="hidden bg-dark-900 border border-zinc-700 rounded-xl px-3 py-2 text-[11px] text-zinc-200 leading-relaxed"></div>
+            <div id="cfg-gemini-result" class="hidden bg-dark-900 border border-zinc-700 rounded-xl px-3 py-2 text-[11px] text-zinc-200 leading-relaxed break-words [overflow-wrap:anywhere]"></div>
           </div>
 
           <!-- Estado y Configuración Supabase -->
@@ -4746,7 +5361,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       if (subEl) {
         subEl.textContent = isAdminUser()
           ? `Admin • ${state.currentUser?.full_name || 'Leticia Melgar'}`
-          : 'Nutrición Clínica & Fitness';
+          : 'Nutrición & Fitness Personalizado';
       }
 
       const mainEl = document.getElementById('app-main');
