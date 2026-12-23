@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -8,7 +9,9 @@
   <!-- Tipografías Corporativas -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:ital,wght@0,700;0,800;1,800;1,900&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:ital,wght@0,700;0,800;1,800;1,900&display=swap"
+    rel="stylesheet" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -47,11 +50,14 @@
     :root {
       color-scheme: dark;
     }
+
     * {
       -webkit-tap-highlight-color: transparent;
       box-sizing: border-box;
     }
-    html, body {
+
+    html,
+    body {
       margin: 0;
       padding: 0;
       background-color: #040507;
@@ -59,15 +65,30 @@
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       overscroll-behavior-y: contain;
     }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
 
     .fade-in {
       animation: fadeInUp 0.22s ease-out both;
     }
+
     @keyframes fadeInUp {
-      from { opacity: 0; transform: translateY(6px); }
-      to   { opacity: 1; transform: translateY(0); }
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     .app-shell {
@@ -85,6 +106,7 @@
         background: #ffffff !important;
         color: #09090b !important;
       }
+
       #login-screen,
       #app-shell,
       #toast-container,
@@ -92,18 +114,21 @@
       .no-print {
         display: none !important;
       }
+
       #pdf-modal {
         position: static !important;
         display: block !important;
         background: #ffffff !important;
         padding: 0 !important;
       }
+
       #pdf-modal-frame {
         border: none !important;
         box-shadow: none !important;
         max-height: none !important;
         background: #ffffff !important;
       }
+
       #pdf-export-sheet {
         box-shadow: none !important;
         max-width: 100% !important;
@@ -113,18 +138,23 @@
     }
   </style>
 </head>
+
 <body class="bg-dark-950 text-zinc-100 antialiased selection:bg-brand-400 selection:text-dark-950">
 
   <!-- =========================================================================
        NOTIFICACIONES TOAST
        ========================================================================= -->
-  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[140] w-[92%] max-w-[420px] space-y-2 pointer-events-none no-print"></div>
+  <div id="toast-container"
+    class="fixed top-4 left-1/2 -translate-x-1/2 z-[140] w-[92%] max-w-[420px] space-y-2 pointer-events-none no-print">
+  </div>
 
   <!-- =========================================================================
        PANTALLA DE LOGIN LETIFIT (CONEXIÓN DIRECTA A SUPABASE)
        ========================================================================= -->
-  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(circle_at_top,_rgba(56,229,206,0.14),_#040507_62%)]">
-    <div class="w-full max-w-[400px] bg-dark-900/95 border border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-5 fade-in">
+  <div id="login-screen"
+    class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(circle_at_top,_rgba(56,229,206,0.14),_#040507_62%)]">
+    <div
+      class="w-full max-w-[400px] bg-dark-900/95 border border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-5 fade-in">
       <!-- Marca oficial -->
       <div class="flex flex-col items-center text-center space-y-2.5">
         <div id="login-brand-logo" class="w-20 h-20"></div>
@@ -132,17 +162,20 @@
           <h1 class="font-display italic font-black text-2xl tracking-wide text-white">
             LETI<span class="text-brand-400">FIT</span>
           </h1>
-          <p class="text-[11px] font-medium text-zinc-400 tracking-wide uppercase">Nutrición &amp; Fitness Personalizado</p>
+          <p class="text-[11px] font-medium text-zinc-400 tracking-wide uppercase">Nutrición &amp; Fitness Personalizado
+          </p>
         </div>
       </div>
 
       <!-- Estado en vivo de Supabase -->
-      <div id="login-db-status" class="flex items-center justify-between gap-2 bg-dark-800 border border-zinc-800 rounded-2xl px-3.5 py-2.5 text-[11px]">
+      <div id="login-db-status"
+        class="flex items-center justify-between gap-2 bg-dark-800 border border-zinc-800 rounded-2xl px-3.5 py-2.5 text-[11px]">
         <div class="flex items-center gap-2 min-w-0">
           <span id="login-db-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
           <span id="login-db-text" class="text-zinc-300 truncate">Verificando conexión a Supabase...</span>
         </div>
-        <button type="button" onclick="checkLoginDbConnection()" class="px-2.5 py-1 rounded-lg bg-dark-900 border border-zinc-700 hover:border-brand-400 text-[10px] font-bold text-brand-300 shrink-0">
+        <button type="button" onclick="checkLoginDbConnection()"
+          class="px-2.5 py-1 rounded-lg bg-dark-900 border border-zinc-700 hover:border-brand-400 text-[10px] font-bold text-brand-300 shrink-0">
           Probar
         </button>
       </div>
@@ -150,14 +183,16 @@
       <!-- Formulario de inicio de sesión -->
       <form id="login-form" onsubmit="handleLoginSubmit(event)" class="space-y-3.5">
         <div>
-          <label for="login-username" class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Usuario</label>
+          <label for="login-username"
+            class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Usuario</label>
           <input id="login-username" type="text" autocomplete="username" required
             placeholder="Ej: Leticia Melgar o doris.guzman"
             class="w-full bg-dark-800 border border-zinc-700 focus:border-brand-400 rounded-2xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 outline-none transition" />
         </div>
 
         <div>
-          <label for="login-password" class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Contraseña</label>
+          <label for="login-password"
+            class="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Contraseña</label>
           <div class="relative">
             <input id="login-password" type="password" autocomplete="current-password" required
               placeholder="Ingresa tu clave"
@@ -174,7 +209,9 @@
           <span>Mantener sesión iniciada en este dispositivo</span>
         </label>
 
-        <div id="login-error-box" class="hidden bg-rose-950/60 border border-rose-500/40 text-rose-200 rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed"></div>
+        <div id="login-error-box"
+          class="hidden bg-rose-950/60 border border-rose-500/40 text-rose-200 rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed">
+        </div>
 
         <button id="login-submit-btn" type="submit"
           class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 hover:from-brand-300 hover:to-brand-400 text-dark-950 font-display font-extrabold text-sm tracking-wide shadow-lg shadow-brand-400/20 transition">
@@ -203,13 +240,9 @@
               <span class="font-display italic font-black text-base tracking-wide text-white leading-none">
                 LETI<span class="text-brand-400">FIT</span>
               </span>
-              <button id="cloud-status-pill" onclick="syncAllFromSupabase()" title="Sincronizar con Supabase"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-dark-800 border border-zinc-700 text-[10px] font-bold text-zinc-300 hover:border-brand-400 transition">
-                <span id="cloud-status-dot" class="w-1.5 h-1.5 rounded-full bg-brand-400"></span>
-                <span id="cloud-status-text">Nube</span>
-              </button>
             </div>
-            <div id="header-user-subtitle" class="text-[10px] text-zinc-400 truncate mt-0.5">Nutrición &amp; Fitness Personalizado</div>
+            <div id="header-user-subtitle" class="text-[10px] text-zinc-400 truncate mt-0.5">Nutrición &amp; Fitness
+              Personalizado</div>
           </div>
         </div>
 
@@ -217,20 +250,23 @@
           <button onclick="openPdfModal()" title="Exportar PDF Corporativo"
             class="w-9 h-9 rounded-xl bg-brand-400/15 border border-brand-400/40 text-brand-300 hover:bg-brand-400 hover:text-dark-950 flex items-center justify-center transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M6 20h12a2 2 0 002-2V8.8a2 2 0 00-.6-1.4l-3.8-3.8A2 2 0 0014.2 3H6a2 2 0 00-2 2v13a2 2 0 002 2z" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 10v6m0 0l-3-3m3 3l3-3M6 20h12a2 2 0 002-2V8.8a2 2 0 00-.6-1.4l-3.8-3.8A2 2 0 0014.2 3H6a2 2 0 00-2 2v13a2 2 0 002 2z" />
             </svg>
           </button>
 
           <button id="header-client-btn" onclick="isAdminUser() ? switchTab('clientes') : null"
             class="flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-dark-800 border border-zinc-700/90 max-w-[132px]">
-            <span id="header-client-initials" class="w-6 h-6 rounded-full bg-brand-400/20 border border-brand-400/40 text-brand-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">LF</span>
+            <span id="header-client-initials"
+              class="w-6 h-6 rounded-full bg-brand-400/20 border border-brand-400/40 text-brand-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">LF</span>
             <span id="header-client-name" class="text-[11px] font-bold text-white truncate">Cargando...</span>
           </button>
 
           <button onclick="handleLogout()" title="Cerrar sesión"
             class="w-9 h-9 rounded-xl bg-dark-800 border border-zinc-800 hover:border-rose-500/50 text-zinc-400 hover:text-rose-300 flex items-center justify-center transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h5a2 2 0 012 2v1" />
             </svg>
           </button>
         </div>
@@ -241,18 +277,24 @@
     <main id="app-main" class="flex-1 px-3.5 pt-3.5 pb-24 space-y-3.5"></main>
 
     <!-- BARRA DE NAVEGACIÓN INFERIOR FIJA -->
-    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[460px] z-40 bg-dark-900/95 backdrop-blur-md border-t border-zinc-800/90 px-2 py-2"></nav>
+    <nav id="bottom-nav"
+      class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[460px] z-40 bg-dark-900/95 backdrop-blur-md border-t border-zinc-800/90 px-2 py-2">
+    </nav>
   </div>
 
   <!-- =========================================================================
        MODAL DE VISTA PREVIA Y EXPORTACIÓN PDF CORPORATIVO LETIFIT
        ========================================================================= -->
-  <div id="pdf-modal" class="fixed inset-0 z-[110] hidden bg-black/85 backdrop-blur-sm items-center justify-center p-2 sm:p-4">
-    <div id="pdf-modal-frame" class="bg-dark-900 border border-zinc-700 rounded-3xl w-full max-w-[820px] max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
+  <div id="pdf-modal"
+    class="fixed inset-0 z-[110] hidden bg-black/85 backdrop-blur-sm items-center justify-center p-2 sm:p-4">
+    <div id="pdf-modal-frame"
+      class="bg-dark-900 border border-zinc-700 rounded-3xl w-full max-w-[820px] max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
       <div class="flex items-center justify-between gap-2 px-4 py-3 bg-dark-800 border-b border-zinc-800 no-print">
         <div>
-          <div class="font-display font-bold text-sm text-white">Reporte Corporativo PDF — <span class="text-brand-400">LetiFit</span></div>
-          <div class="text-[10px] text-zinc-400">Incluye calendario visual, menús, compras escaladas y protocolo de salud</div>
+          <div class="font-display font-bold text-sm text-white">Reporte Corporativo PDF — <span
+              class="text-brand-400">LetiFit</span></div>
+          <div class="text-[10px] text-zinc-400">Incluye calendario visual, menús, compras escaladas y protocolo de
+            salud</div>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" onclick="downloadCorporatePdf()" id="pdf-download-btn"
@@ -271,7 +313,8 @@
       </div>
 
       <div class="overflow-y-auto p-3 sm:p-5 bg-zinc-900 flex-1">
-        <div id="pdf-export-sheet" class="bg-white text-zinc-900 rounded-xl p-5 sm:p-6 max-w-[760px] mx-auto space-y-4 shadow-lg"></div>
+        <div id="pdf-export-sheet"
+          class="bg-white text-zinc-900 rounded-xl p-5 sm:p-6 max-w-[760px] mx-auto space-y-4 shadow-lg"></div>
       </div>
     </div>
   </div>
@@ -279,15 +322,18 @@
   <!-- =========================================================================
        MODAL DE CONFIRMACIÓN INTERNO (SIN window.confirm)
        ========================================================================= -->
-  <div id="confirm-modal" class="fixed inset-0 z-[130] hidden bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+  <div id="confirm-modal"
+    class="fixed inset-0 z-[130] hidden bg-black/80 backdrop-blur-sm items-center justify-center p-4">
     <div class="bg-dark-800 border border-zinc-700 rounded-3xl w-full max-w-[360px] p-5 space-y-4 shadow-2xl fade-in">
       <div>
         <div id="confirm-modal-title" class="font-display font-bold text-sm text-white">Confirmar acción</div>
         <p id="confirm-modal-message" class="text-xs text-zinc-300 mt-1.5 leading-relaxed"></p>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" onclick="resolveConfirmModal(false)" class="py-2.5 rounded-xl bg-dark-900 border border-zinc-700 text-zinc-300 font-bold text-xs">Cancelar</button>
-        <button type="button" id="confirm-modal-accept" onclick="resolveConfirmModal(true)" class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-xs">Confirmar</button>
+        <button type="button" onclick="resolveConfirmModal(false)"
+          class="py-2.5 rounded-xl bg-dark-900 border border-zinc-700 text-zinc-300 font-bold text-xs">Cancelar</button>
+        <button type="button" id="confirm-modal-accept" onclick="resolveConfirmModal(true)"
+          class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-xs">Confirmar</button>
       </div>
     </div>
   </div>
@@ -761,8 +807,8 @@ on conflict (id) do update set username = excluded.username, password = excluded
       const period = getDietPeriodInfo(diet, client);
       const today = getTodayIsoDate();
       if (!state.selectedCalendarDate ||
-          diffDaysIso(period.startDate, state.selectedCalendarDate) < 0 ||
-          diffDaysIso(period.startDate, state.selectedCalendarDate) >= period.totalDays) {
+        diffDaysIso(period.startDate, state.selectedCalendarDate) < 0 ||
+        diffDaysIso(period.startDate, state.selectedCalendarDate) >= period.totalDays) {
         const todayInRange = diffDaysIso(period.startDate, today) >= 0 && diffDaysIso(period.startDate, today) < period.totalDays;
         state.selectedCalendarDate = todayInRange ? today : period.startDate;
       }
@@ -1117,7 +1163,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
         try {
           const parsed = JSON.parse(val);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-        } catch (e) {}
+        } catch (e) { }
       }
       return {};
     }
@@ -1468,7 +1514,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
             for (const d of diets) {
               if (d._needsMigration) {
                 delete d._needsMigration;
-                upsertDietToSupabase(d).catch(() => {});
+                upsertDietToSupabase(d).catch(() => { });
               }
             }
           }
@@ -1486,7 +1532,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
                 saveAppSettingsToStorage();
               }
             }
-          } catch (e) {}
+          } catch (e) { }
         } else {
           // Aislamiento estricto por rol cliente: solo descarga su propio perfil y sus dietas
           const cid = state.currentUser.client_id;
@@ -1509,7 +1555,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
             for (const d of state.diets) {
               if (d._needsMigration) {
                 delete d._needsMigration;
-                upsertDietToSupabase(d).catch(() => {});
+                upsertDietToSupabase(d).catch(() => { });
               }
             }
           }
@@ -1659,7 +1705,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
           } else {
             localStorage.removeItem(STORAGE_KEYS.session);
           }
-        } catch (e) {}
+        } catch (e) { }
 
         enterAppShell();
         await syncAllFromSupabase();
@@ -1705,7 +1751,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
       state.activeDietId = null;
       state.selectedCalendarDate = null;
       state.calendarViewMonth = null;
-      try { localStorage.removeItem(STORAGE_KEYS.session); } catch (e) {}
+      try { localStorage.removeItem(STORAGE_KEYS.session); } catch (e) { }
       const passInp = document.getElementById('login-password');
       if (passInp) passInp.value = '';
       showLoginError('');
@@ -1729,7 +1775,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.session);
         if (raw) saved = JSON.parse(raw);
-      } catch (e) {}
+      } catch (e) { }
 
       if (saved && saved.id) {
         try {
@@ -2693,23 +2739,20 @@ on conflict (id) do update set username = excluded.username, password = excluded
 
       if (titleEl) {
         titleEl.textContent = title || (status === 'done' ? '✓ Proceso completado' : 'Procesando...');
-        titleEl.className = `text-xs font-extrabold ${
-          status === 'done' ? 'text-brand-300' : (status === 'error' ? 'text-rose-200' : 'text-white')
-        }`;
+        titleEl.className = `text-xs font-extrabold ${status === 'done' ? 'text-brand-300' : (status === 'error' ? 'text-rose-200' : 'text-white')
+          }`;
       }
       if (pctEl) {
         pctEl.textContent = status === 'done' ? '✓ 100%' : `${clamped}%`;
-        pctEl.className = `text-[11px] font-extrabold shrink-0 ${
-          status === 'done' ? 'text-brand-400' : (status === 'error' ? 'text-rose-300' : 'text-brand-300')
-        }`;
+        pctEl.className = `text-[11px] font-extrabold shrink-0 ${status === 'done' ? 'text-brand-400' : (status === 'error' ? 'text-rose-300' : 'text-brand-300')
+          }`;
       }
       if (barEl) {
         barEl.style.width = `${clamped}%`;
-        barEl.className = `h-full rounded-full transition-all duration-300 ${
-          status === 'done'
+        barEl.className = `h-full rounded-full transition-all duration-300 ${status === 'done'
             ? 'bg-brand-400'
             : (status === 'error' ? 'bg-rose-500' : 'bg-gradient-to-r from-brand-500 via-brand-400 to-brand-300 animate-pulse')
-        }`;
+          }`;
       }
       if (detailEl) {
         detailEl.textContent = detail || '';
@@ -2889,7 +2932,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
         });
         lastStatus = resp.status;
         let data = {};
-        try { data = await resp.json(); } catch (e) {}
+        try { data = await resp.json(); } catch (e) { }
         if (!resp.ok) {
           const msg = data?.error?.message || `HTTP ${resp.status}`;
           return { ok: false, status: resp.status, models: [], errorMessage: msg, errorKind: classifyGeminiError(resp.status, msg) };
@@ -2912,7 +2955,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
         body: JSON.stringify(payload)
       });
       let data = {};
-      try { data = await resp.json(); } catch (e) {}
+      try { data = await resp.json(); } catch (e) { }
       if (!resp.ok) {
         const msg = data?.error?.message || `HTTP ${resp.status}`;
         return {
@@ -3117,7 +3160,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                     state.aiConfig.availableModels = [usedModel, ...state.aiConfig.availableModels];
                   }
                   saveAiConfigToStorage();
-                  saveSystemSettingsToSupabase().catch(() => {});
+                  saveSystemSettingsToSupabase().catch(() => { });
                   break;
                 }
               }
@@ -3148,10 +3191,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
             const fallbackBase = buildLocalDietForClient(client, code, customTitle, notes, genOptions);
             const parsedTemplates = Array.isArray(parsed.mealTemplates) && parsed.mealTemplates.some(t => Array.isArray(t.meals) && t.meals.length)
               ? parsed.mealTemplates.filter(t => Array.isArray(t.meals) && t.meals.length).map((t, idx) => ({
-                  code: pickFirstText(t.code, String.fromCharCode(65 + idx)),
-                  name: pickFirstText(t.name, `Menú ${String.fromCharCode(65 + idx)}`),
-                  meals: t.meals
-                }))
+                code: pickFirstText(t.code, String.fromCharCode(65 + idx)),
+                name: pickFirstText(t.name, `Menú ${String.fromCharCode(65 + idx)}`),
+                meals: t.meals
+              }))
               : (Array.isArray(parsed.meals) && parsed.meals.length
                 ? [{ code: 'A', name: parsed.title || 'Menú Principal', meals: parsed.meals }]
                 : fallbackBase.mealTemplates);
@@ -3450,10 +3493,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
         const autoSwitchedReason = requestedModel && requestedModel !== workingModel
           ? (deprecatedSet.has(requestedModel)
-              ? ` (${requestedModel} fue retirado por Google; cambiado automáticamente a ${workingModel})`
-              : (noQuotaSet.has(requestedModel)
-                  ? ` (${requestedModel} no tiene cuota gratuita disponible; cambiado automáticamente a ${workingModel})`
-                  : ''))
+            ? ` (${requestedModel} fue retirado por Google; cambiado automáticamente a ${workingModel})`
+            : (noQuotaSet.has(requestedModel)
+              ? ` (${requestedModel} no tiene cuota gratuita disponible; cambiado automáticamente a ${workingModel})`
+              : ''))
           : '';
 
         state.aiConfig = {
@@ -3936,15 +3979,15 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       nav.innerHTML = `
         <div class="grid grid-cols-5 gap-1">
           ${tabs.map(t => {
-            const active = state.activeTab === t.id;
-            return `
+        const active = state.activeTab === t.id;
+        return `
               <button onclick="switchTab('${t.id}')" class="flex flex-col items-center justify-center py-1.5 rounded-2xl transition ${active ? 'bg-brand-400/15 text-brand-400' : 'text-zinc-400 hover:text-zinc-200'}">
                 <svg class="w-4 h-4 mb-0.5" fill="none" stroke="currentColor" stroke-width="${active ? '2.4' : '1.9'}" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="${t.icon}" />
                 </svg>
                 <span class="text-[10px] font-bold">${t.label}</span>
               </button>`;
-          }).join('')}
+      }).join('')}
         </div>`;
     }
 
@@ -3994,15 +4037,14 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
           ${!hasGeneratedCalendar ? `
             <div class="bg-amber-950/40 border border-amber-500/35 rounded-2xl p-3.5 text-xs text-amber-100 leading-relaxed">
-              <strong class="text-amber-300">Plan en etapa de compras:</strong> ${
-                isAdminUser()
-                  ? (diet.shoppingCompleted
-                    ? 'El cliente ya confirmó sus compras. Ve a <strong>Generar</strong> para crear sus comidas, calendario, horarios y resumen.'
-                    : 'Esperando que el cliente confirme en su propia sesión que ya realizó las compras para habilitar la generación del calendario.')
-                  : (diet.shoppingCompleted
-                    ? '✓ ¡Compras confirmadas! Leticia Melgar ya puede generar tu calendario personalizado de comidas y horarios.'
-                    : 'Revisa la pestaña <strong>Compras</strong> y confirma cuando ya tengas tus alimentos para que Leticia Melgar genere tu calendario.')
-              }
+              <strong class="text-amber-300">Plan en etapa de compras:</strong> ${isAdminUser()
+              ? (diet.shoppingCompleted
+                ? 'El cliente ya confirmó sus compras. Ve a <strong>Generar</strong> para crear sus comidas, calendario, horarios y resumen.'
+                : 'Esperando que el cliente confirme en su propia sesión que ya realizó las compras para habilitar la generación del calendario.')
+              : (diet.shoppingCompleted
+                ? '✓ ¡Compras confirmadas! Leticia Melgar ya puede generar tu calendario personalizado de comidas y horarios.'
+                : 'Revisa la pestaña <strong>Compras</strong> y confirma cuando ya tengas tus alimentos para que Leticia Melgar genere tu calendario.')
+            }
             </div>` : ''}
 
           <!-- Macros -->
@@ -4073,20 +4115,20 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
               <div class="font-display font-bold text-sm text-white">Calendario de comidas pendiente</div>
               <p class="text-xs text-zinc-300 leading-relaxed">
                 ${isAdminUser()
-                  ? (diet.shoppingCompleted
-                    ? `<strong>${escapeHtml(client.nombre)}</strong> ya confirmó sus compras. Ya puedes generar sus comidas para el calendario (${escapeHtml(period.durationLabel)}).`
-                    : `Primero <strong>${escapeHtml(client.nombre)}</strong> debe confirmar en su sesión que ya realizó las compras de <strong>${escapeHtml(diet.code)}</strong>.`)
-                  : (diet.shoppingCompleted
-                    ? '¡Gracias por confirmar tus compras! Tu nutricionista <strong>Leticia Melgar</strong> generará muy pronto tu calendario diario de comidas.'
-                    : 'Primero revisa tu <strong>Lista de Compras</strong> y confirma cuando hayas realizado las compras para que Leticia Melgar genere tu calendario.')
-                }
+              ? (diet.shoppingCompleted
+                ? `<strong>${escapeHtml(client.nombre)}</strong> ya confirmó sus compras. Ya puedes generar sus comidas para el calendario (${escapeHtml(period.durationLabel)}).`
+                : `Primero <strong>${escapeHtml(client.nombre)}</strong> debe confirmar en su sesión que ya realizó las compras de <strong>${escapeHtml(diet.code)}</strong>.`)
+              : (diet.shoppingCompleted
+                ? '¡Gracias por confirmar tus compras! Tu nutricionista <strong>Leticia Melgar</strong> generará muy pronto tu calendario diario de comidas.'
+                : 'Primero revisa tu <strong>Lista de Compras</strong> y confirma cuando hayas realizado las compras para que Leticia Melgar genere tu calendario.')
+            }
               </p>
               ${isAdminUser()
-                ? (diet.shoppingCompleted
-                  ? `<button onclick="switchTab('generar')" class="px-4 py-2.5 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Generar Calendario Ahora</button>`
-                  : `<button onclick="refreshActiveDietFromSupabase(false)" class="px-4 py-2.5 rounded-xl bg-dark-900 border border-brand-400/40 text-brand-300 font-bold text-xs">Verificar Confirmación en Supabase</button>`)
-                : `<button onclick="switchDietSubTab('compras')" class="px-4 py-2.5 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Ir a Lista de Compras</button>`
-              }
+              ? (diet.shoppingCompleted
+                ? `<button onclick="switchTab('generar')" class="px-4 py-2.5 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Generar Calendario Ahora</button>`
+                : `<button onclick="refreshActiveDietFromSupabase(false)" class="px-4 py-2.5 rounded-xl bg-dark-900 border border-brand-400/40 text-brand-300 font-bold text-xs">Verificar Confirmación en Supabase</button>`)
+              : `<button onclick="switchDietSubTab('compras')" class="px-4 py-2.5 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Ir a Lista de Compras</button>`
+            }
             </div>`;
         } else {
           const viewYear = state.calendarViewMonth.year;
@@ -4114,10 +4156,9 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
             const isSelected = iso === state.selectedCalendarDate;
             if (info) {
               calCells += `
-                <button onclick="selectCalendarDate('${iso}')" class="h-11 rounded-xl border flex flex-col items-center justify-center transition ${
-                  isSelected
-                    ? 'bg-brand-400 border-brand-300 text-dark-950 shadow-md shadow-brand-400/25'
-                    : 'bg-dark-900 border-zinc-800 hover:border-brand-400/60 text-white'
+                <button onclick="selectCalendarDate('${iso}')" class="h-11 rounded-xl border flex flex-col items-center justify-center transition ${isSelected
+                  ? 'bg-brand-400 border-brand-300 text-dark-950 shadow-md shadow-brand-400/25'
+                  : 'bg-dark-900 border-zinc-800 hover:border-brand-400/60 text-white'
                 }">
                   <span class="text-[11px] font-extrabold leading-none">${d}</span>
                   <span class="text-[8.5px] font-bold mt-0.5 ${isSelected ? 'text-dark-950' : 'text-brand-400'}">M-${escapeHtml(info.template.code)}</span>
@@ -4321,8 +4362,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <div class="text-right shrink-0">
                   ${showPrices ? `<div class="text-xs font-extrabold text-brand-400">Est. S/ ${totalDisplayed}</div>` : ''}
                   ${!isAdminUser()
-                    ? `<button onclick="resetShoppingChecks()" class="text-[10px] text-zinc-400 hover:text-white underline mt-0.5">Reiniciar checks</button>`
-                    : `<button type="button" onclick="startAddShoppingItem()" class="${showPrices ? 'mt-1' : ''} px-2.5 py-1 rounded-lg bg-brand-400/15 border border-brand-400/40 text-brand-300 text-[10px] font-extrabold">+ Producto</button>`}
+            ? `<button onclick="resetShoppingChecks()" class="text-[10px] text-zinc-400 hover:text-white underline mt-0.5">Reiniciar checks</button>`
+            : `<button type="button" onclick="startAddShoppingItem()" class="${showPrices ? 'mt-1' : ''} px-2.5 py-1 rounded-lg bg-brand-400/15 border border-brand-400/40 text-brand-300 text-[10px] font-extrabold">+ Producto</button>`}
                 </div>
               </div>
 
@@ -4407,9 +4448,9 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
               <!-- Ítems (editables en denominación/cantidad por Admin; check interactivo exclusivo para Cliente) -->
               <div class="space-y-2">
                 ${scaledList.map(s => {
-                  if (isAdminUser() && state.editingShoppingItemId === s.id) {
-                    const qtyParts = parseQtyParts(s.weeklyQty);
-                    return `
+              if (isAdminUser() && state.editingShoppingItemId === s.id) {
+                const qtyParts = parseQtyParts(s.weeklyQty);
+                return `
                       <form onsubmit="saveShoppingItemEdit(event, '${escapeHtml(s.id)}')" class="bg-dark-900 border border-brand-400/60 rounded-2xl p-3 space-y-2.5 fade-in">
                         <div class="flex items-center justify-between gap-2">
                           <span class="text-[10px] font-extrabold uppercase tracking-wider text-brand-400">Editar Producto</span>
@@ -4446,9 +4487,9 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                           <button type="submit" class="py-2 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Guardar Cambios</button>
                         </div>
                       </form>`;
-                  }
-                  if (isAdminUser()) {
-                    return `
+              }
+              if (isAdminUser()) {
+                return `
                       <div class="w-full text-left bg-dark-900 border ${s.checked ? 'border-brand-400/40' : 'border-zinc-800'} rounded-xl p-3 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
                           <span title="${s.checked ? 'Marcado por el cliente' : 'Pendiente por el cliente'}" class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] font-bold ${s.checked ? 'bg-brand-400 border-brand-400 text-dark-950' : 'border-zinc-700 text-transparent'}">✓</span>
@@ -4464,8 +4505,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                           </button>
                         </div>
                       </div>`;
-                  }
-                  return `
+              }
+              return `
                     <button onclick="toggleShoppingItem('${escapeHtml(s.id)}')" class="w-full text-left bg-dark-900 border ${s.checked ? 'border-brand-400/40 opacity-65' : 'border-zinc-800'} rounded-xl p-3 flex items-center justify-between gap-2.5 transition">
                       <div class="flex items-center gap-2.5 min-w-0">
                         <span class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] font-bold ${s.checked ? 'bg-brand-400 border-brand-400 text-dark-950' : 'border-zinc-600 text-transparent'}">✓</span>
@@ -4476,7 +4517,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                       </div>
                       ${showPrices ? `<span class="text-xs font-bold text-brand-400 shrink-0">S/ ${escapeHtml(s.displayCost)}</span>` : ''}
                     </button>`;
-                }).join('')}
+            }).join('')}
               </div>
 
             <!-- Confirmación estricta: solo el cliente desde su propia sesión -->
@@ -4485,8 +4526,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-[11px] font-bold ${diet.shoppingCompleted ? 'text-brand-300' : 'text-amber-200'}">
                     ${diet.shoppingCompleted
-                      ? `✓ Compras confirmadas por ${escapeHtml(diet.shoppingConfirmedBy || client.nombre)}`
-                      : '🔒 Pendiente de confirmación del cliente en su sesión'}
+              ? `✓ Compras confirmadas por ${escapeHtml(diet.shoppingConfirmedBy || client.nombre)}`
+              : '🔒 Pendiente de confirmación del cliente en su sesión'}
                   </span>
                   <button onclick="refreshActiveDietFromSupabase(false)" class="px-2 py-1 rounded-lg bg-dark-900 border border-zinc-700 text-[10px] font-bold text-zinc-200 shrink-0">
                     Verificar
@@ -4494,22 +4535,21 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 </div>
                 ${diet.shoppingConfirmedAt ? `<div class="text-[10px] text-zinc-400">Confirmado el ${escapeHtml(diet.shoppingConfirmedAt)}</div>` : ''}
                 ${diet.shoppingCompleted
-                  ? `<button onclick="switchTab('generar')" class="w-full py-2 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Generar / Reemplazar Calendario de ${escapeHtml(diet.code)}</button>`
-                  : `<div class="text-[10px] text-zinc-400 leading-relaxed">Solo el cliente desde su sesión puede confirmar o desconfirmar las compras para habilitar la generación del calendario.</div>`}
+              ? `<button onclick="switchTab('generar')" class="w-full py-2 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Generar / Reemplazar Calendario de ${escapeHtml(diet.code)}</button>`
+              : `<div class="text-[10px] text-zinc-400 leading-relaxed">Solo el cliente desde su sesión puede confirmar o desconfirmar las compras para habilitar la generación del calendario.</div>`}
               </div>
             ` : `
               <div class="space-y-1.5">
-                <button onclick="toggleShoppingCompleted()" class="w-full py-3 rounded-xl border text-xs font-extrabold transition ${
-                  diet.shoppingCompleted
-                    ? 'bg-emerald-950/70 border-brand-400/50 text-brand-300'
-                    : 'bg-brand-400 hover:bg-brand-300 border-brand-400 text-dark-950 shadow-md shadow-brand-400/20'
-                }">
+                <button onclick="toggleShoppingCompleted()" class="w-full py-3 rounded-xl border text-xs font-extrabold transition ${diet.shoppingCompleted
+            ? 'bg-emerald-950/70 border-brand-400/50 text-brand-300'
+            : 'bg-brand-400 hover:bg-brand-300 border-brand-400 text-dark-950 shadow-md shadow-brand-400/20'
+          }">
                   ${diet.shoppingCompleted ? '✓ Compras confirmadas (Tocar para desconfirmar)' : '✓ Confirmar que ya realicé las compras del plan'}
                 </button>
                 <div class="text-[10px] text-center text-zinc-400">
                   ${diet.shoppingCompleted
-                    ? `Confirmado${diet.shoppingConfirmedAt ? ' el ' + escapeHtml(diet.shoppingConfirmedAt) : ''}. Leticia Melgar ya puede generar o actualizar tu calendario.`
-                    : 'Al confirmar tus compras, habilitas a Leticia Melgar para generar tus comidas, horarios y calendario.'}
+            ? `Confirmado${diet.shoppingConfirmedAt ? ' el ' + escapeHtml(diet.shoppingConfirmedAt) : ''}. Leticia Melgar ya puede generar o actualizar tu calendario.`
+            : 'Al confirmar tus compras, habilitas a Leticia Melgar para generar tus comidas, horarios y calendario.'}
                 </div>
                 <button type="button" onclick="openLeticiaWhatsApp('No encontré un producto de mi lista de compras, ¿me ayudas con un reemplazo?')"
                   class="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
@@ -4573,8 +4613,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               ${clientDiets.map(d => {
-                const active = d.id === diet.id;
-                return `
+        const active = d.id === diet.id;
+        return `
                   <div class="inline-flex items-center gap-1 shrink-0">
                     <button onclick="selectDiet('${escapeHtml(d.id)}')" class="px-3 py-1.5 rounded-full text-xs font-extrabold transition ${active ? 'bg-brand-400 text-dark-950 shadow-sm shadow-brand-400/25' : 'bg-dark-900 border border-zinc-700 text-zinc-300'}">
                       ${escapeHtml(d.code)}
@@ -4583,7 +4623,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                       <button onclick="confirmDeleteDiet('${escapeHtml(d.id)}')" title="Eliminar ${escapeHtml(d.code)}" class="w-6 h-6 rounded-full bg-rose-950/80 border border-rose-500/40 text-rose-300 text-[10px] font-bold">✕</button>
                     ` : ''}
                   </div>`;
-              }).join('')}
+      }).join('')}
               ${isAdminUser() ? `
                 <button onclick="switchTab('generar')" class="px-3 py-1.5 rounded-full bg-dark-900 border border-dashed border-brand-400/50 text-brand-300 text-xs font-bold shrink-0">
                   + Plan
@@ -4594,12 +4634,12 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
           <!-- Sub-pestañas de la Dieta -->
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             ${subTabs.map(st => {
-              const active = state.dietSubTab === st.id;
-              return `
+        const active = state.dietSubTab === st.id;
+        return `
                 <button onclick="switchDietSubTab('${st.id}')" class="px-3.5 py-2 rounded-2xl text-xs font-extrabold shrink-0 transition ${active ? 'bg-brand-400 text-dark-950 shadow-md shadow-brand-400/20' : 'bg-dark-800 border border-zinc-800 text-zinc-300 hover:border-zinc-700'}">
                   ${st.label}
                 </button>`;
-            }).join('')}
+      }).join('')}
           </div>
 
           ${subContent}
@@ -4833,10 +4873,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
           <div class="space-y-2.5">
             ${state.clients.map(c => {
-              const diets = getClientDiets(c.id);
-              const isSelected = c.id === state.activeClientId;
-              const linkedUser = state.users.find(u => u.client_id === c.id);
-              return `
+        const diets = getClientDiets(c.id);
+        const isSelected = c.id === state.activeClientId;
+        const linkedUser = state.users.find(u => u.client_id === c.id);
+        return `
                 <div class="bg-dark-800 border ${isSelected ? 'border-brand-400/60' : 'border-zinc-800'} rounded-2xl p-3.5 space-y-2.5">
                   <div class="flex items-start justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
@@ -4849,8 +4889,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                       </div>
                     </div>
                     ${linkedUser
-                      ? `<span class="px-2 py-0.5 rounded-full bg-brand-400/15 text-brand-300 text-[9.5px] font-bold shrink-0">👤 ${escapeHtml(linkedUser.username)}</span>`
-                      : `<span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 text-[9.5px] font-bold shrink-0">Sin acceso</span>`}
+            ? `<span class="px-2 py-0.5 rounded-full bg-brand-400/15 text-brand-300 text-[9.5px] font-bold shrink-0">👤 ${escapeHtml(linkedUser.username)}</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 text-[9.5px] font-bold shrink-0">Sin acceso</span>`}
                   </div>
 
                   ${c.objetivo ? `<div class="text-[11px] text-zinc-300 bg-dark-900 rounded-xl px-2.5 py-1.5">${escapeHtml(c.objetivo)}</div>` : ''}
@@ -4862,7 +4902,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                     <button onclick="confirmDeleteClient('${escapeHtml(c.id)}')" class="py-1.5 rounded-xl bg-rose-950/60 border border-rose-500/35 text-rose-300 font-bold text-[11px]">Borrar</button>
                   </div>
                 </div>`;
-            }).join('')}
+      }).join('')}
           </div>
         </div>`;
     }
@@ -4907,13 +4947,13 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                     <div class="min-w-0">
                       <div class="text-xs font-extrabold ${isUnlocked ? 'text-brand-300' : 'text-rose-200'}">
                         ${isUnlocked
-                          ? `Compras de ${escapeHtml(activeDiet.code)} CONFIRMADAS por el cliente`
-                          : `Bloqueado: ${escapeHtml(client.nombre)} no ha confirmado compras`}
+            ? `Compras de ${escapeHtml(activeDiet.code)} CONFIRMADAS por el cliente`
+            : `Bloqueado: ${escapeHtml(client.nombre)} no ha confirmado compras`}
                       </div>
                       <div class="text-[10px] text-zinc-300 mt-0.5">
                         ${isUnlocked
-                          ? `Confirmado${activeDiet.shoppingConfirmedAt ? ' el ' + escapeHtml(activeDiet.shoppingConfirmedAt) : ''}. Puedes generar o reemplazar las comidas las veces que necesites.`
-                          : 'Si el cliente no confirma (o desconfirma) las compras desde su sesión, no se pueden generar comidas para su calendario.'}
+            ? `Confirmado${activeDiet.shoppingConfirmedAt ? ' el ' + escapeHtml(activeDiet.shoppingConfirmedAt) : ''}. Puedes generar o reemplazar las comidas las veces que necesites.`
+            : 'Si el cliente no confirma (o desconfirma) las compras desde su sesión, no se pueden generar comidas para su calendario.'}
                       </div>
                     </div>
                   </div>
@@ -4967,8 +5007,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
               <div class="flex items-center justify-between gap-2 bg-dark-900 border border-zinc-800 rounded-xl px-3 py-2 text-[11px]">
                 <span class="text-zinc-400">Motor activo:</span>
                 ${state.aiConfig.apiKey
-                  ? `<span class="font-bold text-brand-300 truncate">Gemini IA (${escapeHtml(state.aiConfig.selectedModel || DEFAULT_GEMINI_MODELS[0])})</span>`
-                  : `<div class="flex items-center gap-2 min-w-0">
+            ? `<span class="font-bold text-brand-300 truncate">Gemini IA (${escapeHtml(state.aiConfig.selectedModel || DEFAULT_GEMINI_MODELS[0])})</span>`
+            : `<div class="flex items-center gap-2 min-w-0">
                       <span class="font-bold text-zinc-200 truncate">Motor Local</span>
                       <button type="button" onclick="switchTab('config')" class="text-[10px] font-bold text-brand-400 hover:underline shrink-0">Activar IA</button>
                     </div>`}
@@ -4990,14 +5030,13 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
               <div class="pt-1">
                 <button id="gen-submit-btn" onclick="generateNewDiet('auto')" ${isUnlocked ? '' : 'disabled'}
-                  class="w-full py-3.5 rounded-2xl font-display font-extrabold text-xs transition ${
-                    isUnlocked
-                      ? 'bg-gradient-to-r from-brand-400 to-brand-500 hover:from-brand-300 hover:to-brand-400 text-dark-950 shadow-lg shadow-brand-400/20'
-                      : 'bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed'
-                  }">
+                  class="w-full py-3.5 rounded-2xl font-display font-extrabold text-xs transition ${isUnlocked
+            ? 'bg-gradient-to-r from-brand-400 to-brand-500 hover:from-brand-300 hover:to-brand-400 text-dark-950 shadow-lg shadow-brand-400/20'
+            : 'bg-zinc-800 text-zinc-500 border border-zinc-700 cursor-not-allowed'
+          }">
                   ${isUnlocked
-                    ? `✨ Generar / Reemplazar ${escapeHtml(activeDiet.code)} + Calendario + PDF`
-                    : `🔒 Bloqueado hasta confirmación de compras (${escapeHtml(activeDiet.code)})`}
+            ? `✨ Generar / Reemplazar ${escapeHtml(activeDiet.code)} + Calendario + PDF`
+            : `🔒 Bloqueado hasta confirmación de compras (${escapeHtml(activeDiet.code)})`}
                 </button>
               </div>
             ` : `
@@ -5138,10 +5177,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
             </div>
 
             ${state.users.map(u => {
-              const linked = state.clients.find(c => c.id === u.client_id);
-              const revealed = Boolean(state.revealedPasswords[u.id]);
-              const isSelf = u.id === state.currentUser?.id;
-              return `
+        const linked = state.clients.find(c => c.id === u.client_id);
+        const revealed = Boolean(state.revealedPasswords[u.id]);
+        const isSelf = u.id === state.currentUser?.id;
+        return `
                 <div class="bg-dark-800 border ${u.active === false ? 'border-rose-500/35 opacity-80' : 'border-zinc-800'} rounded-2xl p-3.5 space-y-2.5">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
@@ -5173,7 +5212,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                       </button>` : ''}
                   </div>
                 </div>`;
-            }).join('')}
+      }).join('')}
           </div>
         </div>`;
     }
@@ -5201,8 +5240,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <div class="text-xs font-bold text-white">Mostrar precios estimados (S/)</div>
                 <p class="text-[10.5px] text-zinc-400 mt-0.5 leading-snug">
                   ${pricesEnabled
-                    ? 'Visible en la Lista de Compras (Admin y Clientes) y en el PDF corporativo.'
-                    : 'Oculto en la Lista de Compras (Admin y Clientes) y en el PDF corporativo.'}
+          ? 'Visible en la Lista de Compras (Admin y Clientes) y en el PDF corporativo.'
+          : 'Oculto en la Lista de Compras (Admin y Clientes) y en el PDF corporativo.'}
                 </p>
               </div>
               <button type="button" role="switch" aria-checked="${pricesEnabled ? 'true' : 'false'}" onclick="toggleShowShoppingPrices()"
@@ -5225,11 +5264,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <h2 class="font-display font-bold text-sm text-white mt-0.5">Google Gemini API &amp; Modelos</h2>
                 <p class="text-[10.5px] text-zinc-400 mt-0.5">Al validar la API Key se guardan en la base de datos la clave, los modelos reconocidos y el modelo elegido.</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-[9.5px] font-extrabold shrink-0 ${
-                state.aiConfig.validated && state.aiConfig.apiKey
-                  ? 'bg-brand-400/15 text-brand-300 border border-brand-400/40'
-                  : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-              }">
+              <span class="px-2.5 py-1 rounded-full text-[9.5px] font-extrabold shrink-0 ${state.aiConfig.validated && state.aiConfig.apiKey
+          ? 'bg-brand-400/15 text-brand-300 border border-brand-400/40'
+          : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+        }">
                 ${state.aiConfig.validated && state.aiConfig.apiKey ? '✓ Validada en BD' : 'Sin validar'}
               </span>
             </div>
@@ -5278,9 +5316,11 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 <span class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Base de Datos en la Nube</span>
                 <h2 class="font-display font-bold text-sm text-white mt-0.5">Conexión Supabase</h2>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${state.cloudError ? 'bg-rose-950 text-rose-300 border border-rose-500/40' : 'bg-brand-400/15 text-brand-300 border border-brand-400/35'}">
-                ${state.cloudError ? 'Error' : 'Conectado'}
-              </span>
+              <button id="cloud-status-pill" type="button" onclick="syncAllFromSupabase()" title="Sincronizar con Supabase"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-dark-900 border border-zinc-700 text-[10px] font-bold text-zinc-200 hover:border-brand-400 transition shrink-0">
+                <span id="cloud-status-dot" class="w-1.5 h-1.5 rounded-full ${state.cloudSyncing ? 'bg-amber-400 animate-pulse' : (state.cloudError ? 'bg-rose-500' : 'bg-brand-400')}"></span>
+                <span id="cloud-status-text">${state.cloudSyncing ? 'Sincronizando...' : (state.cloudError ? 'Sin nube' : `Nube (${state.clients.length})`)}</span>
+              </button>
             </div>
 
             <div class="grid grid-cols-3 gap-2 text-center">
@@ -5342,7 +5382,6 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
        14. RENDER PRINCIPAL Y ARRANQUE DE LA APLICACIÓN
        ========================================================================= */
     function renderApp() {
-      updateCloudIndicator();
       renderBottomNav();
 
       const client = getActiveClient();
@@ -5388,6 +5427,8 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       } else {
         mainEl.innerHTML = renderDietView();
       }
+
+      updateCloudIndicator();
     }
 
     if (document.readyState === 'loading') {
@@ -5397,4 +5438,5 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
     }
   </script>
 </body>
+
 </html>
