@@ -3102,7 +3102,6 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
               <div style="font-family:Montserrat,Arial,sans-serif;font-style:italic;font-weight:900;font-size:20px;letter-spacing:1px;line-height:1;">
                 LETI<span style="color:#38e5ce;">FIT</span>
               </div>
-              <div style="font-size:9.5px;color:#a1a1aa;margin-top:3px;text-transform:uppercase;letter-spacing:0.6px;">Plan Nutricional Clínico &amp; Fitness Personalizado</div>
               <div style="font-size:9.5px;color:#a1a1aa;margin-top:3px;text-transform:uppercase;letter-spacing:0.6px;">Plan Nutricional &amp; Fitness Personalizado</div>
               <div style="font-size:11px;font-weight:700;color:#f4f4f5;margin-top:4px;">Paciente: ${escapeHtml(client.nombre)}</div>
             </div>
@@ -3331,13 +3330,10 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
 
       if (!isAdminUser()) {
         nav.innerHTML = `
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="switchTab('dieta')" class="flex items-center justify-center gap-2 py-2.5 rounded-2xl text-xs font-extrabold ${state.activeTab === 'dieta' ? 'bg-brand-400 text-dark-950' : 'bg-dark-800 text-zinc-300'}">
           <div class="grid grid-cols-3 gap-1.5">
             <button onclick="switchTab('dieta')" class="flex items-center justify-center gap-1.5 py-2.5 rounded-2xl text-xs font-extrabold transition ${state.activeTab === 'dieta' ? 'bg-brand-400 text-dark-950' : 'bg-dark-800 text-zinc-300'}">
               <span>Mi Plan</span>
             </button>
-            <button onclick="openPdfModal()" class="flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-dark-800 border border-brand-400/40 text-brand-300 text-xs font-extrabold">
             <button onclick="openPdfModal()" class="flex items-center justify-center gap-1.5 py-2.5 rounded-2xl bg-dark-800 border border-brand-400/40 text-brand-300 text-xs font-extrabold transition">
               <span>Descargar PDF</span>
             </button>
