@@ -2403,7 +2403,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
       const u = state.users.find(x => x.id === userId);
       if (!u) return;
       const url = window.location.href;
-      const msg = `¡Hola ${u.full_name || u.username}! 💚\nAquí tienes tu acceso a tu plan nutricional *LetiFit*:\n\n👤 Usuario: ${u.username}\n🔑 Clave: ${u.password}\n🌐 Enlace: ${url}\n\n1. Ingresa y revisa tu Lista de Compras.\n2. Confirma tus compras para activar tu calendario diario de comidas y descargar tu PDF corporativo.`;
+      const msg = `¡Hola ${u.full_name || u.username}! 💚\nAquí tienes tu acceso a tu plan nutricional *LetiFit*:\n\n👤 Usuario: ${u.username}\n🔑 Clave: ${u.password}\n🌐 Enlace: ${url}`;
       copyToClipboard(msg, 'Mensaje de acceso copiado para WhatsApp');
     }
 
