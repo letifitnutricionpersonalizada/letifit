@@ -338,6 +338,56 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL ADMIN: CONFIRMAR COMPRAS POR EL CLIENTE (TODAS O ALGUNAS)
+       ========================================================================= -->
+  <div id="admin-shopping-confirm-modal" onclick="if (event.target === this) closeAdminShoppingConfirmModal()"
+    class="fixed inset-0 z-[125] hidden bg-black/80 backdrop-blur-sm items-center justify-center p-4">
+    <div
+      class="bg-dark-800 border border-brand-400/35 rounded-3xl w-full max-w-[420px] max-h-[88vh] flex flex-col overflow-hidden shadow-2xl fade-in">
+      <div class="px-5 pt-5 pb-3 border-b border-zinc-800 space-y-1.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div id="asc-eyebrow" class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Confirmar por el
+              cliente</div>
+            <h3 id="asc-title" class="font-display font-bold text-sm text-white mt-0.5">Confirmar compras</h3>
+          </div>
+          <button type="button" onclick="closeAdminShoppingConfirmModal()"
+            class="w-7 h-7 rounded-xl bg-dark-900 border border-zinc-700 text-zinc-400 hover:text-white text-xs font-bold flex items-center justify-center shrink-0">✕</button>
+        </div>
+        <p class="text-[11px] text-zinc-400 leading-relaxed">
+          Confirma toda la lista o selecciona solo los productos que el cliente ya compró para habilitar el calendario.
+        </p>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span id="asc-count-label" class="text-[10.5px] font-bold text-brand-300">0 de 0 seleccionados</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="selectAllAdminShoppingItems(true)"
+              class="px-2 py-1 rounded-lg bg-dark-900 border border-zinc-700 hover:border-brand-400 text-[10px] font-bold text-zinc-200 transition">Todas</button>
+            <button type="button" onclick="selectAllAdminShoppingItems(false)"
+              class="px-2 py-1 rounded-lg bg-dark-900 border border-zinc-700 hover:border-zinc-500 text-[10px] font-bold text-zinc-400 hover:text-zinc-200 transition">Ninguna</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="asc-items-list" class="overflow-y-auto px-4 py-3 space-y-1.5 flex-1"></div>
+
+      <div class="p-4 border-t border-zinc-800 bg-dark-900/60 space-y-2">
+        <button type="button" id="asc-btn-all" onclick="confirmAdminShopping('all')"
+          class="w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-xs transition shadow-md shadow-brand-400/20">
+          ✓ Confirmar todas las compras
+        </button>
+        <button type="button" id="asc-btn-selected" onclick="confirmAdminShopping('selected')"
+          class="w-full py-2.5 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/45 text-brand-300 font-extrabold text-xs transition">
+          ✓ Confirmar solo seleccionadas
+        </button>
+        <button type="button" onclick="closeAdminShoppingConfirmModal()"
+          class="w-full py-2 rounded-xl bg-dark-900 border border-zinc-700 text-zinc-300 font-bold text-xs">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /* =========================================================================
        1. CONSTANTES, LOGO OFICIAL LETIFIT Y CONFIGURACIÓN SUPABASE
@@ -1420,11 +1470,11 @@ on conflict (id) do update set username = excluded.username, password = excluded
             renderApp();
             showToast(
               fresh.shoppingCompleted
-                ? `Compras de ${fresh.code} confirmadas por el cliente`
+                ? `Compras de ${fresh.code} confirmadas${fresh.shoppingConfirmedBy ? ' por ' + fresh.shoppingConfirmedBy : ''}`
                 : `Compras de ${fresh.code} aún pendientes de confirmación`,
               fresh.shoppingCompleted ? 'success' : 'info'
             );
-          } else if (renderIfChanged && prevSnap !== nextSnap && !state.editingShoppingItemId && !state.addingShoppingItem) {
+          } else if (renderIfChanged && prevSnap !== nextSnap && !state.editingShoppingItemId && !state.addingShoppingItem && !adminShoppingModalOpen) {
             renderApp();
           }
           return fresh;
@@ -2215,10 +2265,6 @@ on conflict (id) do update set username = excluded.username, password = excluded
     }
 
     async function toggleShoppingItem(itemId) {
-      if (isAdminUser()) {
-        showToast('Solo el cliente desde su propia sesión puede marcar los productos comprados', 'info');
-        return;
-      }
       const diet = getActiveDiet();
       if (!diet || !Array.isArray(diet.shoppingList)) return;
       const item = diet.shoppingList.find((s, idx) => (s.id || `shop_${idx}`) === itemId);
@@ -2233,10 +2279,6 @@ on conflict (id) do update set username = excluded.username, password = excluded
     }
 
     async function resetShoppingChecks() {
-      if (isAdminUser()) {
-        showToast('Solo el cliente desde su propia sesión puede modificar los checks de compra', 'info');
-        return;
-      }
       const diet = getActiveDiet();
       if (!diet || !Array.isArray(diet.shoppingList)) return;
       diet.shoppingList.forEach(s => { s.checked = false; });
@@ -2253,7 +2295,7 @@ on conflict (id) do update set username = excluded.username, password = excluded
       const diet = getActiveDiet();
       if (!diet) return;
       if (isAdminUser()) {
-        showToast('Solo el cliente desde su propia sesión puede confirmar o desconfirmar sus compras', 'info');
+        openAdminShoppingConfirmModal();
         return;
       }
       const nextState = !diet.shoppingCompleted;
@@ -2279,6 +2321,194 @@ on conflict (id) do update set username = excluded.username, password = excluded
         );
       } catch (err) {
         showToast('Error guardando estado de compras', 'error');
+      }
+    }
+
+    let adminShoppingDraftIds = new Set();
+    let adminShoppingModalOpen = false;
+
+    function getShoppingSummaryForPrompt(diet) {
+      const list = Array.isArray(diet?.shoppingList) ? diet.shoppingList : [];
+      const checked = list.filter(s => Boolean(s.checked));
+      const unchecked = list.filter(s => !s.checked);
+      const isPartial = Boolean(diet?.shoppingCompleted) && checked.length > 0 && checked.length < list.length;
+      return {
+        totalCount: list.length,
+        checkedCount: checked.length,
+        isPartial,
+        confirmedList: isPartial ? checked : list,
+        missingList: isPartial ? unchecked : []
+      };
+    }
+
+    function openAdminShoppingConfirmModal() {
+      if (!isAdminUser()) return;
+      const diet = getActiveDiet();
+      const client = getActiveClient();
+      if (!diet || !client) return;
+      const scaledList = getScaledShoppingItems(diet, client, state.shoppingViewMode || 'plan');
+      adminShoppingDraftIds = new Set(scaledList.filter(s => s.checked).map(s => s.id));
+      adminShoppingModalOpen = true;
+      renderAdminShoppingConfirmModal();
+      const modal = document.getElementById('admin-shopping-confirm-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeAdminShoppingConfirmModal() {
+      adminShoppingModalOpen = false;
+      const modal = document.getElementById('admin-shopping-confirm-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function toggleAdminShoppingDraftItem(itemId) {
+      if (adminShoppingDraftIds.has(itemId)) {
+        adminShoppingDraftIds.delete(itemId);
+      } else {
+        adminShoppingDraftIds.add(itemId);
+      }
+      renderAdminShoppingConfirmModal();
+    }
+
+    function selectAllAdminShoppingItems(selectAll) {
+      const diet = getActiveDiet();
+      const client = getActiveClient();
+      if (!diet || !client) return;
+      const scaledList = getScaledShoppingItems(diet, client, state.shoppingViewMode || 'plan');
+      if (selectAll) {
+        adminShoppingDraftIds = new Set(scaledList.map(s => s.id));
+      } else {
+        adminShoppingDraftIds = new Set();
+      }
+      renderAdminShoppingConfirmModal();
+    }
+
+    function renderAdminShoppingConfirmModal() {
+      const diet = getActiveDiet();
+      const client = getActiveClient();
+      if (!diet || !client) return;
+      const scaledList = getScaledShoppingItems(diet, client, state.shoppingViewMode || 'plan');
+      const total = scaledList.length;
+      const selectedCount = scaledList.filter(s => adminShoppingDraftIds.has(s.id)).length;
+
+      const eyebrowEl = document.getElementById('asc-eyebrow');
+      const titleEl = document.getElementById('asc-title');
+      const countEl = document.getElementById('asc-count-label');
+      const listEl = document.getElementById('asc-items-list');
+      const btnAll = document.getElementById('asc-btn-all');
+      const btnSelected = document.getElementById('asc-btn-selected');
+
+      if (eyebrowEl) eyebrowEl.textContent = `Confirmar por el cliente • ${diet.code}`;
+      if (titleEl) titleEl.textContent = `Compras de ${client.nombre}`;
+      if (countEl) countEl.textContent = `${selectedCount} de ${total} seleccionados`;
+
+      if (listEl) {
+        if (!scaledList.length) {
+          listEl.innerHTML = `<div class="text-xs text-zinc-400 text-center py-6">No hay productos registrados en la lista de compras.</div>`;
+        } else {
+          listEl.innerHTML = scaledList.map(s => {
+            const isSel = adminShoppingDraftIds.has(s.id);
+            return `
+              <button type="button" onclick="toggleAdminShoppingDraftItem('${escapeHtml(s.id)}')"
+                class="w-full text-left bg-dark-900 border ${isSel ? 'border-brand-400/55 bg-brand-400/5' : 'border-zinc-800'} rounded-xl p-2.5 flex items-center justify-between gap-2.5 transition">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] font-bold ${isSel ? 'bg-brand-400 border-brand-400 text-dark-950' : 'border-zinc-600 text-transparent'}">✓</span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold ${isSel ? 'text-white' : 'text-zinc-300'} truncate">${escapeHtml(s.item)}</div>
+                    <div class="text-[10px] text-zinc-400">${escapeHtml(s.category)} • <span class="text-brand-300 font-semibold">${escapeHtml(s.displayQty)}</span></div>
+                  </div>
+                </div>
+              </button>`;
+          }).join('');
+        }
+      }
+
+      if (btnAll) {
+        btnAll.textContent = total > 0
+          ? `✓ Confirmar todas las compras (${total}/${total})`
+          : '✓ Confirmar compras del plan';
+      }
+
+      if (btnSelected) {
+        if (total === 0) {
+          btnSelected.classList.add('hidden');
+        } else {
+          btnSelected.classList.remove('hidden');
+          const canConfirmPartial = selectedCount > 0;
+          btnSelected.disabled = !canConfirmPartial;
+          btnSelected.className = canConfirmPartial
+            ? 'w-full py-2.5 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/45 text-brand-300 font-extrabold text-xs transition'
+            : 'w-full py-2.5 rounded-xl bg-dark-900 border border-zinc-800 text-zinc-500 font-bold text-xs cursor-not-allowed';
+          btnSelected.textContent = canConfirmPartial
+            ? `✓ Confirmar solo seleccionadas (${selectedCount}/${total})`
+            : 'Marca algunos productos para confirmar parcialmente';
+        }
+      }
+    }
+
+    async function confirmAdminShopping(mode = 'all') {
+      if (!isAdminUser()) return;
+      const diet = getActiveDiet();
+      if (!diet) return;
+      const list = Array.isArray(diet.shoppingList) ? diet.shoppingList : [];
+      if (mode === 'selected' && list.length > 0 && adminShoppingDraftIds.size === 0) {
+        showToast('Selecciona al menos un producto o elige confirmar todas las compras', 'error');
+        return;
+      }
+
+      if (mode === 'all') {
+        list.forEach(s => { s.checked = true; });
+      } else {
+        list.forEach((s, idx) => {
+          const itemId = pickFirstText(s.id, `shop_${idx}`);
+          s.checked = adminShoppingDraftIds.has(itemId);
+        });
+      }
+
+      const checkedCount = list.filter(s => Boolean(s.checked)).length;
+      const adminName = state.currentUser?.full_name || state.currentUser?.username || 'Admin';
+      diet.shoppingCompleted = true;
+      diet.shoppingConfirmedAt = new Date().toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' });
+      diet.shoppingConfirmedBy = `${adminName} (por el cliente)`;
+
+      closeAdminShoppingConfirmModal();
+      renderApp();
+
+      try {
+        await upsertDietToSupabase(diet);
+        const msg = mode === 'all' || checkedCount === list.length
+          ? `✓ Todas las compras (${checkedCount}/${list.length}) confirmadas por el cliente. Ya puedes generar el calendario.`
+          : `✓ ${checkedCount} de ${list.length} compras confirmadas por el cliente. Ya puedes generar el calendario.`;
+        showToast(msg, 'success');
+      } catch (err) {
+        showToast('Error guardando confirmación en Supabase: ' + (err?.message || err), 'error');
+      }
+    }
+
+    async function adminUnconfirmShopping() {
+      if (!isAdminUser()) return;
+      const diet = getActiveDiet();
+      if (!diet) return;
+      const ok = await openConfirmModal(
+        'Desconfirmar compras',
+        `¿Volver las compras de ${diet.code} a estado pendiente? La generación del calendario quedará bloqueada hasta nueva confirmación.`,
+        'Desconfirmar'
+      );
+      if (!ok) return;
+      diet.shoppingCompleted = false;
+      diet.shoppingConfirmedAt = '';
+      diet.shoppingConfirmedBy = '';
+      renderApp();
+      try {
+        await upsertDietToSupabase(diet);
+        showToast('Compras devueltas a estado pendiente', 'info');
+      } catch (err) {
+        showToast('Error actualizando estado en Supabase', 'error');
       }
     }
 
@@ -2490,8 +2720,15 @@ on conflict (id) do update set username = excluded.username, password = excluded
       ].filter(Boolean);
 
       if (activeDiet && Array.isArray(activeDiet.shoppingList) && activeDiet.shoppingList.length) {
-        const bought = activeDiet.shoppingList.map(s => `${s.item} (${s.qty})`).join('; ');
-        lines.push(`Ingredientes de la lista de compras ${activeDiet.shoppingCompleted ? 'CONFIRMADA' : 'base'}: ${bought}.`);
+        const shopInfo = getShoppingSummaryForPrompt(activeDiet);
+        const bought = shopInfo.confirmedList.map(s => `${s.item} (${s.qty})`).join('; ');
+        if (shopInfo.isPartial) {
+          const missing = shopInfo.missingList.map(s => s.item).join('; ');
+          lines.push(`Ingredientes COMPRADOS y CONFIRMADOS (${shopInfo.checkedCount}/${shopInfo.totalCount}): ${bought}.`);
+          lines.push(`Productos NO comprados (no incluir en las comidas): ${missing}.`);
+        } else {
+          lines.push(`Ingredientes de la lista de compras ${activeDiet.shoppingCompleted ? 'CONFIRMADA' : 'base'}: ${bought}.`);
+        }
       }
 
       lines.push('Entregar gramos exactos, medidas caseras, cronograma de horarios, resumen clínico, protocolo de salud y 3 menús rotativos (A, B, C) fáciles de preparar.');
@@ -3080,7 +3317,11 @@ on conflict (id) do update set username = excluded.username, password = excluded
             }
           }, 550);
 
-          const confirmedItems = (existingActive.shoppingList || []).map(s => `${s.item} (${s.qty})`).join(', ');
+          const shopInfo = getShoppingSummaryForPrompt(existingActive);
+          const confirmedItems = shopInfo.confirmedList.map(s => `${s.item} (${s.qty})`).join(', ');
+          const missingItemsText = shopInfo.isPartial
+            ? `\n- Productos de la lista que NO fueron comprados (NO incluir en las comidas): ${shopInfo.missingList.map(s => s.item).join(', ')}`
+            : '';
           const prompt = `Eres un nutricionista clínico senior de la marca LetiFit en Perú supervisado por Leticia Melgar.
 El cliente YA CONFIRMÓ SUS COMPRAS. Genera el plan completo (resumen, estrategia de salud, protocolo, cronograma de horarios, guía de cocina y calendario rotativo de comidas) en formato JSON ESTRICTO (sin texto adicional fuera del JSON) para el siguiente paciente:
 ${JSON.stringify(client, null, 2)}
@@ -3091,7 +3332,7 @@ PARÁMETROS DEL PERIODO Y COMPRAS CONFIRMADAS:
 - Duración del plan: ${durationMonths} ${durationMonths === 1 ? 'mes' : 'meses'} (${totalDays} días)
 - Cantidad exacta de comidas por día: ${mealsPerDay}
 - Título solicitado: ${customTitle || 'Plan Personalizado LetiFit'}
-- Compras confirmadas por el cliente: ${confirmedItems || 'Usar lista acorde al perfil'}
+- Compras confirmadas (${shopInfo.isPartial ? `${shopInfo.checkedCount}/${shopInfo.totalCount} productos` : 'lista completa'}): ${confirmedItems || 'Usar lista acorde al perfil'}${missingItemsText}
 - Indicaciones editadas por Leticia Melgar:
 ${notes || 'Seguir estrictamente todos los datos del perfil clínico.'}
 
@@ -4022,13 +4263,16 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
       let subContent = '';
 
       if (state.dietSubTab === 'resumen') {
+        const summaryShopList = Array.isArray(diet.shoppingList) ? diet.shoppingList : [];
+        const summaryShopChecked = summaryShopList.filter(s => Boolean(s.checked)).length;
+        const summaryIsPartial = diet.shoppingCompleted && summaryShopList.length > 0 && summaryShopChecked > 0 && summaryShopChecked < summaryShopList.length;
         subContent = `
           <!-- Periodo Activo del Plan -->
           <div class="bg-dark-800 border border-brand-400/30 rounded-2xl p-3.5 flex items-center justify-between gap-2">
             <div>
               <div class="text-[10px] font-bold uppercase tracking-wider text-brand-400">Duración del Plan • ${escapeHtml(period.durationLabel)} (${period.totalDays} días)</div>
               <div class="text-xs font-bold text-white mt-0.5">${escapeHtml(formatDateShortEs(period.startDate))} → ${escapeHtml(formatDateShortEs(period.endDate))}</div>
-              <div class="text-[10px] text-zinc-400 mt-0.5">${period.mealsPerDay} comidas/día • Rev. #${escapeHtml(diet.revisionCount || 1)} • ${diet.shoppingCompleted ? '✓ Compras confirmadas' : '⏳ Compras pendientes'}</div>
+              <div class="text-[10px] text-zinc-400 mt-0.5">${period.mealsPerDay} comidas/día • Rev. #${escapeHtml(diet.revisionCount || 1)} • ${diet.shoppingCompleted ? (summaryIsPartial ? `✓ Compras (${summaryShopChecked}/${summaryShopList.length})` : '✓ Compras confirmadas') : '⏳ Compras pendientes'}</div>
             </div>
             <button onclick="switchDietSubTab('${hasGeneratedCalendar ? 'comidas' : 'compras'}')" class="px-2.5 py-1.5 rounded-xl bg-brand-400/15 border border-brand-400/40 text-brand-300 text-[11px] font-bold shrink-0">
               ${hasGeneratedCalendar ? 'Calendario' : 'Ir a Compras'}
@@ -4036,15 +4280,27 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
           </div>
 
           ${!hasGeneratedCalendar ? `
-            <div class="bg-amber-950/40 border border-amber-500/35 rounded-2xl p-3.5 text-xs text-amber-100 leading-relaxed">
-              <strong class="text-amber-300">Plan en etapa de compras:</strong> ${isAdminUser()
+            <div class="bg-amber-950/40 border border-amber-500/35 rounded-2xl p-3.5 text-xs text-amber-100 leading-relaxed space-y-2.5">
+              <div>
+                <strong class="text-amber-300">Plan en etapa de compras:</strong> ${isAdminUser()
               ? (diet.shoppingCompleted
-                ? 'El cliente ya confirmó sus compras. Ve a <strong>Generar</strong> para crear sus comidas, calendario, horarios y resumen.'
-                : 'Esperando que el cliente confirme en su propia sesión que ya realizó las compras para habilitar la generación del calendario.')
+                ? `Compras confirmadas${summaryShopList.length ? ` (${summaryShopChecked}/${summaryShopList.length})` : ''}${diet.shoppingConfirmedBy ? ` por ${escapeHtml(diet.shoppingConfirmedBy)}` : ''}. Ve a <strong>Generar</strong> para crear sus comidas, calendario, horarios y resumen.`
+                : 'Esperando que el cliente confirme en su propia sesión que ya realizó las compras, o puedes confirmar por el cliente (todas o algunas) para habilitar el calendario.')
               : (diet.shoppingCompleted
                 ? '✓ ¡Compras confirmadas! Leticia Melgar ya puede generar tu calendario personalizado de comidas y horarios.'
                 : 'Revisa la pestaña <strong>Compras</strong> y confirma cuando ya tengas tus alimentos para que Leticia Melgar genere tu calendario.')
             }
+              </div>
+              ${isAdminUser() ? (
+              diet.shoppingCompleted
+                ? `<div class="grid grid-cols-2 gap-2">
+                      <button type="button" onclick="switchTab('generar')" class="py-2 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-[11px] transition">Generar Calendario</button>
+                      <button type="button" onclick="openAdminShoppingConfirmModal()" class="py-2 rounded-xl bg-dark-900 border border-amber-500/40 text-amber-200 font-bold text-[11px] transition">Ajustar compras</button>
+                    </div>`
+                : `<button type="button" onclick="openAdminShoppingConfirmModal()" class="w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-xs transition shadow-md shadow-brand-400/15">
+                      ✓ Confirmar compras por el cliente
+                    </button>`
+            ) : ''}
             </div>` : ''}
 
           <!-- Macros -->
@@ -4492,7 +4748,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 return `
                       <div class="w-full text-left bg-dark-900 border ${s.checked ? 'border-brand-400/40' : 'border-zinc-800'} rounded-xl p-3 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5 min-w-0">
-                          <span title="${s.checked ? 'Marcado por el cliente' : 'Pendiente por el cliente'}" class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] font-bold ${s.checked ? 'bg-brand-400 border-brand-400 text-dark-950' : 'border-zinc-700 text-transparent'}">✓</span>
+                          <button type="button" onclick="toggleShoppingItem('${escapeHtml(s.id)}')" title="${s.checked ? 'Comprado (tocar para desmarcar)' : 'Pendiente (tocar para marcar como comprado)'}" class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-[11px] font-bold transition ${s.checked ? 'bg-brand-400 border-brand-400 text-dark-950' : 'border-zinc-600 hover:border-brand-400 text-transparent'}">✓</button>
                           <div class="min-w-0">
                             <div class="text-xs font-semibold ${s.checked ? 'line-through text-zinc-400' : 'text-white'} truncate">${escapeHtml(s.item)}</div>
                             <div class="text-[10px] text-zinc-400">${escapeHtml(s.category)} • <span class="text-brand-300 font-semibold">${escapeHtml(s.displayQty)}</span></div>
@@ -4520,14 +4776,14 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
             }).join('')}
               </div>
 
-            <!-- Confirmación estricta: solo el cliente desde su propia sesión -->
+            <!-- Confirmación de compras (Cliente o Admin por el cliente) -->
             ${isAdminUser() ? `
               <div class="rounded-xl p-3 border ${diet.shoppingCompleted ? 'bg-emerald-950/50 border-brand-400/40' : 'bg-amber-950/40 border-amber-500/35'} space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-[11px] font-bold ${diet.shoppingCompleted ? 'text-brand-300' : 'text-amber-200'}">
                     ${diet.shoppingCompleted
-              ? `✓ Compras confirmadas por ${escapeHtml(diet.shoppingConfirmedBy || client.nombre)}`
-              : '🔒 Pendiente de confirmación del cliente en su sesión'}
+              ? `✓ Compras confirmadas (${checkedCount}/${scaledList.length}) por ${escapeHtml(diet.shoppingConfirmedBy || client.nombre)}`
+              : '🔒 Pendiente de confirmación del cliente'}
                   </span>
                   <button onclick="refreshActiveDietFromSupabase(false)" class="px-2 py-1 rounded-lg bg-dark-900 border border-zinc-700 text-[10px] font-bold text-zinc-200 shrink-0">
                     Verificar
@@ -4535,8 +4791,15 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                 </div>
                 ${diet.shoppingConfirmedAt ? `<div class="text-[10px] text-zinc-400">Confirmado el ${escapeHtml(diet.shoppingConfirmedAt)}</div>` : ''}
                 ${diet.shoppingCompleted
-              ? `<button onclick="switchTab('generar')" class="w-full py-2 rounded-xl bg-brand-400 text-dark-950 font-extrabold text-xs">Generar / Reemplazar Calendario de ${escapeHtml(diet.code)}</button>`
-              : `<div class="text-[10px] text-zinc-400 leading-relaxed">Solo el cliente desde su sesión puede confirmar o desconfirmar las compras para habilitar la generación del calendario.</div>`}
+              ? `<button onclick="switchTab('generar')" class="w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-xs transition">Generar / Reemplazar Calendario de ${escapeHtml(diet.code)}</button>
+                 <div class="grid grid-cols-2 gap-2 pt-0.5">
+                   <button type="button" onclick="openAdminShoppingConfirmModal()" class="py-1.5 rounded-lg bg-dark-900 border border-brand-400/35 text-brand-300 font-bold text-[10.5px] transition">Ajustar selección</button>
+                   <button type="button" onclick="adminUnconfirmShopping()" class="py-1.5 rounded-lg bg-dark-900 border border-rose-500/35 text-rose-300 font-bold text-[10.5px] transition">Desconfirmar</button>
+                 </div>`
+              : `<button type="button" onclick="openAdminShoppingConfirmModal()" class="w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-xs transition shadow-md shadow-brand-400/15">
+                   ✓ Confirmar compras por el cliente
+                 </button>
+                 <div class="text-[10px] text-zinc-400 leading-relaxed">Puedes confirmar todas las compras o elegir solo algunas por el cliente para habilitar el calendario.</div>`}
               </div>
             ` : `
               <div class="space-y-1.5">
@@ -4939,7 +5202,7 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
             </div>
 
             ${activeDiet ? `
-              <!-- Estado de Compras Confirmadas por el Cliente -->
+              <!-- Estado de Compras Confirmadas -->
               <div class="rounded-2xl p-3 border ${isUnlocked ? 'bg-emerald-950/55 border-brand-400/45' : 'bg-rose-950/45 border-rose-500/40'} space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2 min-w-0">
@@ -4947,13 +5210,13 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                     <div class="min-w-0">
                       <div class="text-xs font-extrabold ${isUnlocked ? 'text-brand-300' : 'text-rose-200'}">
                         ${isUnlocked
-            ? `Compras de ${escapeHtml(activeDiet.code)} CONFIRMADAS por el cliente`
+            ? `Compras de ${escapeHtml(activeDiet.code)} CONFIRMADAS${(activeDiet.shoppingList || []).length ? ` (${(activeDiet.shoppingList || []).filter(s => Boolean(s.checked)).length}/${(activeDiet.shoppingList || []).length})` : ''}`
             : `Bloqueado: ${escapeHtml(client.nombre)} no ha confirmado compras`}
                       </div>
                       <div class="text-[10px] text-zinc-300 mt-0.5">
                         ${isUnlocked
-            ? `Confirmado${activeDiet.shoppingConfirmedAt ? ' el ' + escapeHtml(activeDiet.shoppingConfirmedAt) : ''}. Puedes generar o reemplazar las comidas las veces que necesites.`
-            : 'Si el cliente no confirma (o desconfirma) las compras desde su sesión, no se pueden generar comidas para su calendario.'}
+            ? `Confirmado${activeDiet.shoppingConfirmedBy ? ' por ' + escapeHtml(activeDiet.shoppingConfirmedBy) : ''}${activeDiet.shoppingConfirmedAt ? ' el ' + escapeHtml(activeDiet.shoppingConfirmedAt) : ''}. Puedes generar o reemplazar las comidas las veces que necesites.`
+            : 'Puedes esperar al cliente o confirmar tú las compras (todas o algunas) para desbloquear el calendario.'}
                       </div>
                     </div>
                   </div>
@@ -4961,6 +5224,14 @@ Devuelve EXACTAMENTE esta estructura JSON válida:
                     Verificar
                   </button>
                 </div>
+                ${isUnlocked
+            ? `<div class="flex items-center gap-2 pt-0.5">
+                <button type="button" onclick="openAdminShoppingConfirmModal()" class="flex-1 py-1.5 rounded-xl bg-dark-900 border border-brand-400/35 text-brand-300 text-[10.5px] font-bold transition">Ajustar compras confirmadas</button>
+                <button type="button" onclick="adminUnconfirmShopping()" class="px-3 py-1.5 rounded-xl bg-dark-900 border border-rose-500/35 text-rose-300 text-[10.5px] font-bold transition">Desconfirmar</button>
+              </div>`
+            : `<button type="button" onclick="openAdminShoppingConfirmModal()" class="w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-300 text-dark-950 font-extrabold text-xs transition shadow-md shadow-brand-400/15">
+                ✓ Confirmar compras por el cliente
+              </button>`}
               </div>
 
               <div class="grid grid-cols-3 gap-2">
